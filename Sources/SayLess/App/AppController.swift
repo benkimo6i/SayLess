@@ -2,16 +2,17 @@ import AppKit
 import Carbon.HIToolbox
 import UniformTypeIdentifiers
 
-/// Owns all overlays, the global click-through / lock state, the menu bar item and the global hotkey.
-/// Menu building lives in StatusMenu.swift, the hotkey in HotKeys.swift.
+/// Owns the reference-image overlays and their click-through / lock state, the menu bar item and the toolbar.
+/// Drawing lives in CanvasManager, menu building in StatusMenu.swift.
 final class AppController: NSObject, NSApplicationDelegate {
     static let shared = AppController()
 
-    private(set) var overlays: [OverlayWindow] = []
+    private(set) var overlays: [OverlayWindow] = [] { didSet { notifyStateChanged() } }
     private(set) var clickThrough = false
     private(set) var locked = false
     var statusItem: NSStatusItem!
     var hotKeyRef: EventHotKeyRef?
+    private(set) var toolbar: ToolbarPanel!
 
     // MARK: - Lifecycle
 
@@ -22,20 +23,45 @@ final class AppController: NSObject, NSApplicationDelegate {
         menu.delegate = self
         statusItem.menu = menu
         updateStatusIcon()
-        registerHotKey()
-
-        // Files passed on launch (e.g. `open -a SayLess img.png`) arrive first; otherwise show a drop target.
-        DispatchQueue.main.async {
-            if self.overlays.isEmpty { self.newOverlay().makeKeyAndOrderFront(nil); self.activate() }
+        NotificationCenter.default.addObserver(forName: .sayLessStateChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.updateStatusIcon()
         }
+
+        CanvasManager.shared.start()  // brings back annotations from the last session
+        toolbar = ToolbarPanel()
+        toolbar.orderFrontRegardless()
     }
 
     func application(_ app: NSApplication, open urls: [URL]) {
         let images = urls.compactMap { u in NSImage(contentsOf: u).map { ($0, u.lastPathComponent) } }
+        CanvasManager.shared.setDrawing(false)
         open(images, target: overlays.first { !$0.overlayView.hasImage })
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { false }
+
+    /// Opening the app again (Finder, Spotlight, Dock) brings the toolbar back if it was hidden.
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        setToolbarVisible(true)
+        return true
+    }
+
+    /// Switching to another app (⌘Tab, Dock, …) ends draw mode so the screen is never left "captured".
+    func applicationDidResignActive(_ note: Notification) {
+        CanvasManager.shared.setDrawing(false)
+    }
+
+    func applicationWillTerminate(_ note: Notification) {
+        CanvasManager.shared.store.saveNow()
+    }
+
+    func setToolbarVisible(_ visible: Bool) {
+        if visible { toolbar.orderFrontRegardless() } else { toolbar.orderOut(nil) }
+    }
+
+    func notifyStateChanged() {
+        NotificationCenter.default.post(name: .sayLessStateChanged, object: nil)
+    }
 
     // MARK: - Overlays
 
@@ -119,7 +145,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             activate()
             overlays.last?.makeKeyAndOrderFront(nil)
         }
-        updateStatusIcon()
+        notifyStateChanged()
     }
 
     func setLocked(_ on: Bool) {
@@ -127,7 +153,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         for w in overlays {
             w.overlayView.flash(on ? .systemOrange : .systemGray, on ? "Locked" : "Unlocked")
         }
-        updateStatusIcon()
+        notifyStateChanged()
     }
 
     func activate() {

@@ -14,6 +14,11 @@ let package = Package(
                 .linkedFramework("CoreImage"),
             ]
         ),
+        .testTarget(
+            name: "SayLessTests",
+            dependencies: ["SayLess"],
+            path: "Tests/SayLessTests"
+        ),
     ],
     swiftLanguageModes: [.v5]
 )

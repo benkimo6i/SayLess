@@ -2,8 +2,8 @@ import AppKit
 import Carbon.HIToolbox
 
 /// Global hotkey (Carbon — no Accessibility permission needed).
-/// Temporary: ⌃⌥⌘T toggles click-through until the floating toolbar replaces it in Phase 1,
-/// after which global hotkeys become opt-in.
+/// Not registered by default: global shortcuts can clash with other apps, so the toolbar is the primary control.
+/// Kept for the opt-in hotkey setting planned for Phase 4.
 extension AppController {
     func registerHotKey() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))

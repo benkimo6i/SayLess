@@ -21,7 +21,8 @@ extension AppController: NSMenuDelegate {
     }
 
     func updateStatusIcon() {
-        let symbol = clickThrough ? "cursorarrow.rays" : (locked ? "lock.fill" : "photo.on.rectangle")
+        guard statusItem != nil else { return }
+        let symbol = CanvasManager.shared.isDrawing ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle"
         let button = statusItem.button
         if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: "SayLess") {
             img.isTemplate = true
@@ -35,7 +36,17 @@ extension AppController: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        menu.addItem(.sectionHeader(title: overlays.isEmpty ? "No overlays" : "Overlays"))
+        let canvas = CanvasManager.shared
+        menu.addItem(.sectionHeader(title: "Annotations"))
+        menu.addItem(withTitle: canvas.isDrawing ? "Finish Drawing" : "Draw", action: #selector(toggleDrawMenu), keyEquivalent: "")
+        menu.addItem(withTitle: canvas.annotationsVisible ? "Hide Annotations" : "Show Annotations",
+                     action: #selector(toggleAnnotationsMenu), keyEquivalent: "")
+        menu.addItem(withTitle: "Clear Annotations", action: #selector(clearAnnotationsMenu), keyEquivalent: "")
+        let tb = menu.addItem(withTitle: "Show Toolbar", action: #selector(toggleToolbarMenu), keyEquivalent: "")
+        tb.state = toolbar.isVisible ? .on : .off
+        menu.addItem(.separator())
+
+        menu.addItem(.sectionHeader(title: overlays.isEmpty ? "No reference images" : "Reference images"))
         for (i, w) in overlays.enumerated() {
             let v = w.overlayView
             let item = NSMenuItem(title: "\(i + 1). \(v.name) — \(Int(round(v.opacity * 100)))%", action: nil, keyEquivalent: "")
@@ -48,8 +59,7 @@ extension AppController: NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        let ct = menu.addItem(withTitle: "Click-through", action: #selector(toggleClickThroughMenu), keyEquivalent: "t")
-        ct.keyEquivalentModifierMask = [.control, .option, .command]
+        let ct = menu.addItem(withTitle: "Click-through", action: #selector(toggleClickThroughMenu), keyEquivalent: "")
         ct.state = clickThrough ? .on : .off
         let lock = menu.addItem(withTitle: "Lock", action: #selector(toggleLockMenu), keyEquivalent: "l")
         lock.keyEquivalentModifierMask = []
@@ -66,8 +76,8 @@ extension AppController: NSMenuDelegate {
         menu.addItem(opacityItem)
         menu.addItem(.separator())
 
-        menu.addItem(withTitle: "Open Image…", action: #selector(openMenu), keyEquivalent: "o")
-        menu.addItem(withTitle: "Paste Image", action: #selector(pasteMenu), keyEquivalent: "v")
+        menu.addItem(withTitle: "Add Reference Image…", action: #selector(openMenu), keyEquivalent: "")
+        menu.addItem(withTitle: "Paste Reference Image", action: #selector(pasteMenu), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit SayLess", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
@@ -76,10 +86,22 @@ extension AppController: NSMenuDelegate {
         }
     }
 
+    @objc func toggleDrawMenu() { CanvasManager.shared.toggleDrawing() }
+    @objc func toggleAnnotationsMenu() {
+        CanvasManager.shared.setAnnotationsVisible(!CanvasManager.shared.annotationsVisible)
+    }
+    @objc func clearAnnotationsMenu() { CanvasManager.shared.clear() }
+    @objc func toggleToolbarMenu() { setToolbarVisible(!toolbar.isVisible) }
     @objc func toggleClickThroughMenu() { setClickThrough(!clickThrough) }
     @objc func toggleLockMenu() { setLocked(!locked) }
-    @objc func openMenu() { openImagePanel(target: overlays.first { !$0.overlayView.hasImage }) }
-    @objc func pasteMenu() { openImages(from: .general, target: overlays.first { !$0.overlayView.hasImage }) }
+    @objc func openMenu() {
+        CanvasManager.shared.setDrawing(false)
+        openImagePanel(target: overlays.first { !$0.overlayView.hasImage })
+    }
+    @objc func pasteMenu() {
+        CanvasManager.shared.setDrawing(false)
+        openImages(from: .general, target: overlays.first { !$0.overlayView.hasImage })
+    }
     @objc func setOpacityMenu(_ item: NSMenuItem) {
         for w in overlays { w.overlayView.setOpacity(CGFloat(item.tag) / 100) }
     }
