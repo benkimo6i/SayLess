@@ -1,7 +1,7 @@
 import AppKit
 
 /// Toolbar contents. Collapsed (work mode): Draw · undo/redo · show/hide · clear · overlay controls.
-/// Expanded (draw mode) adds tools, colors and line widths.
+/// Expanded (draw mode) adds tools and colors. Colors recolor the selection, or set the next annotation's color.
 final class ToolbarView: NSVisualEffectView {
     var onSizeChange: (() -> Void)?
 
@@ -10,7 +10,6 @@ final class ToolbarView: NSVisualEffectView {
     private let drawButton = NSButton()
     private var toolButtons: [Tool: NSButton] = [:]
     private var swatches: [SwatchView] = []
-    private var widthViews: [WidthView] = []
     private var customColorView: CustomColorView!
     private var undoButton: NSButton!
     private var redoButton: NSButton!
@@ -84,7 +83,7 @@ final class ToolbarView: NSVisualEffectView {
 
         addSeparator(drawOnly: true)
         for (i, color) in RGBA.palette.enumerated() {
-            let s = SwatchView(color: color) { [weak self] in self?.manager.color = color }
+            let s = SwatchView(color: color) { [weak self] in self?.manager.pickColor(color) }
             s.toolTip = "\(RGBA.names[i]) (\(i + 1))"
             swatches.append(s)
             add(s, drawOnly: true)
@@ -92,14 +91,6 @@ final class ToolbarView: NSVisualEffectView {
         customColorView = CustomColorView { [weak self] in self?.openColorPanel() }
         customColorView.toolTip = "Custom color…"
         add(customColorView, drawOnly: true)
-
-        addSeparator(drawOnly: true)
-        for w in StrokeWidth.options {
-            let v = WidthView(width: w) { [weak self] in self?.manager.width = w }
-            v.toolTip = w == StrokeWidth.options.first ? "Thin ([)" : (w == StrokeWidth.options.last ? "Thick (])" : "Medium")
-            widthViews.append(v)
-            add(v, drawOnly: true)
-        }
 
         addSeparator(drawOnly: false)
         undoButton = iconButton("arrow.uturn.backward", "Undo (⌘Z)", #selector(undo))
@@ -187,16 +178,13 @@ final class ToolbarView: NSVisualEffectView {
         ])
 
         for (tool, b) in toolButtons { setSelected(b, tool == manager.tool) }
-        let paletteIndex = RGBA.palette.firstIndex(of: manager.color)
+        let current = manager.effectiveColor
+        let paletteIndex = RGBA.palette.firstIndex(of: current)
         for (i, s) in swatches.enumerated() { s.isSelected = i == paletteIndex }
         customColorView.isSelected = paletteIndex == nil
-        customColorView.customColor = paletteIndex == nil ? manager.color.nsColor : nil
+        customColorView.customColor = paletteIndex == nil ? current.nsColor : nil
         if !drawing, NSColorPanel.sharedColorPanelExists, NSColorPanel.shared.isVisible {
             NSColorPanel.shared.orderOut(nil)
-        }
-        for v in widthViews {
-            v.isSelected = v.width == manager.width
-            v.color = manager.color.nsColor
         }
 
         undoButton.isEnabled = manager.store.canUndo
@@ -232,7 +220,8 @@ final class ToolbarView: NSVisualEffectView {
         let panel = NSColorPanel.shared
         panel.setTarget(nil)
         panel.showsAlpha = false
-        panel.color = manager.color.nsColor
+        panel.isContinuous = false  // one recolor (one undo step) per pick, not one per pixel of dragging
+        panel.color = manager.effectiveColor.nsColor
         panel.setTarget(self)
         panel.setAction(#selector(colorPanelChanged(_:)))
         // Above the drawing layer, so it stays clickable in draw mode.
@@ -241,7 +230,7 @@ final class ToolbarView: NSVisualEffectView {
     }
 
     @objc private func colorPanelChanged(_ panel: NSColorPanel) {
-        if let c = RGBA(panel.color) { manager.color = c }
+        if let c = RGBA(panel.color) { manager.pickColor(c) }
     }
 
     @objc private func addImage() {
@@ -320,29 +309,6 @@ final class SwatchView: ClickableView {
         NSColor.black.withAlphaComponent(0.35).setStroke()
         dot.lineWidth = 0.5
         dot.stroke()
-    }
-}
-
-final class WidthView: ClickableView {
-    let width: CGFloat
-    var color: NSColor = .white { didSet { needsDisplay = true } }
-
-    init(width: CGFloat, onClick: @escaping () -> Void) {
-        self.width = width
-        super.init(size: NSSize(width: 26, height: 30), onClick: onClick)
-        setAccessibilityRole(.button)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func draw(_ dirtyRect: NSRect) {
-        if isSelected {
-            NSColor.white.withAlphaComponent(0.18).setFill()
-            NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 3), xRadius: 6, yRadius: 6).fill()
-        }
-        let d = width * 1.4 + 2
-        color.setFill()
-        NSBezierPath(ovalIn: NSRect(x: bounds.midX - d / 2, y: bounds.midY - d / 2, width: d, height: d)).fill()
     }
 }
 

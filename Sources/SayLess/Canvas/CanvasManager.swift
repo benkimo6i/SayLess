@@ -5,7 +5,7 @@ extension Notification.Name {
     static let sayLessStateChanged = Notification.Name("SayLessStateChanged")
 }
 
-/// Owns the drawing state (mode, tool, color, width), the annotation store,
+/// Owns the drawing state (mode, tool, color, selection), the annotation store,
 /// and one canvas window per display, created only while there's something to show.
 final class CanvasManager {
     static let shared = CanvasManager()
@@ -19,25 +19,34 @@ final class CanvasManager {
     var tool: Tool {
         didSet {
             defaults.set(tool.rawValue, forKey: "draw.tool")
-            for c in canvases { c.invalidateCursorRects(for: c.canvasView) }
+            if tool == .eraser { selectedID = nil }
+            canvases.forEach { $0.canvasView.refreshCursor() }
             notify()
         }
     }
 
-    /// Starts as red on every launch; any palette or custom color can be picked per annotation.
-    var color: RGBA = .red { didSet { notify() } }
+    /// Color for the next annotation. Starts as red on every launch.
+    private(set) var color: RGBA = .red
 
-    var width: CGFloat {
+    /// The annotation being edited (draw mode only). Selection handles never show outside draw mode,
+    /// so they can't end up in a screenshot.
+    var selectedID: UUID? {
         didSet {
-            defaults.set(Double(width), forKey: "draw.width")
+            guard selectedID != oldValue else { return }
+            syncCanvases()
             notify()
         }
     }
+
+    var selected: Annotation? { store.annotation(selectedID) }
+
+    /// What the toolbar highlights: the selected annotation's color, or the color for the next one.
+    var effectiveColor: RGBA { selected?.color ?? color }
 
     private init() {
-        tool = Tool(rawValue: defaults.string(forKey: "draw.tool") ?? "") ?? .arrow
-        let savedWidth = defaults.double(forKey: "draw.width")
-        width = savedWidth > 0 ? CGFloat(savedWidth) : StrokeWidth.standard
+        // Remember the last drawing tool, but never start a session holding the eraser.
+        let savedTool = Tool(rawValue: defaults.string(forKey: "draw.tool") ?? "") ?? .arrow
+        tool = savedTool == .eraser ? .arrow : savedTool
         store.observe { [weak self] in self?.storeChanged() }
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -57,7 +66,9 @@ final class CanvasManager {
         if on {
             annotationsVisible = true
         } else {
+            selectedID = nil
             canvases.forEach { $0.canvasView.cancelInteraction() }
+            NSCursor.arrow.set()
         }
         syncCanvases()
         if on {
@@ -78,10 +89,27 @@ final class CanvasManager {
         notify()
     }
 
-    func stepWidth(_ delta: Int) {
-        let options = StrokeWidth.options
-        let i = options.firstIndex(of: width) ?? options.firstIndex(of: StrokeWidth.standard)!
-        width = options[max(0, min(options.count - 1, i + delta))]
+    // MARK: - Editing
+
+    /// Recolors the selection if there is one; otherwise sets the color for the next annotation.
+    func pickColor(_ c: RGBA) {
+        if var a = selected {
+            a.color = c
+            store.update(a, actionName: "Recolor")
+        } else {
+            color = c
+            notify()
+        }
+    }
+
+    func deleteSelection() {
+        guard let id = selectedID else { return }
+        store.remove(ids: [id])
+    }
+
+    func nudgeSelection(dx: CGFloat, dy: CGFloat) {
+        guard let a = selected else { return }
+        store.update(Geometry.moved(a, dx: dx, dy: dy), actionName: "Move")
     }
 
     func undo() { store.undo() }
@@ -101,10 +129,12 @@ final class CanvasManager {
             return
         }
         if canvases.isEmpty { canvases = NSScreen.screens.map(CanvasWindow.init(screen:)) }
+        let selection = isDrawing ? selected : nil
         for c in canvases {
             c.ignoresMouseEvents = !isDrawing
             c.canvasView.isDrawing = isDrawing
             c.canvasView.render(store.annotations)
+            c.canvasView.renderSelection(selection)
             c.orderFrontRegardless()
         }
     }
@@ -121,6 +151,7 @@ final class CanvasManager {
     }
 
     private func storeChanged() {
+        if selectedID != nil, selected == nil { selectedID = nil }  // erased, cleared or undone away
         syncCanvases()
         notify()
     }

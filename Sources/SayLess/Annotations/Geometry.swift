@@ -126,4 +126,54 @@ enum Geometry {
     static func hits(_ p: CGPoint, _ a: Annotation, slop: CGFloat = 8) -> Bool {
         distance(from: p, to: a) <= a.width / 2 + slop
     }
+
+    /// The topmost annotation under `p`, if any.
+    static func topmost(at p: CGPoint, in list: [Annotation]) -> Annotation? {
+        list.last { hits(p, $0) }
+    }
+
+    // MARK: - Editing
+
+    /// Drag handles: an arrow/line's tail and tip, or a shape's four corners (counter-clockwise from bottom-left).
+    static func handles(_ a: Annotation) -> [CGPoint] {
+        switch a.kind {
+        case .arrow, .line:
+            return [a.start, a.end]
+        case .rectangle, .ellipse:
+            let r = rect(a)
+            return [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
+                    CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]
+        }
+    }
+
+    /// The handle under `p` (closest one within `radius`).
+    static func handleIndex(at p: CGPoint, for a: Annotation, radius: CGFloat = 10) -> Int? {
+        let hs = handles(a)
+        let d = hs.map { hypot($0.x - p.x, $0.y - p.y) }
+        guard let i = d.indices.min(by: { d[$0] < d[$1] }), d[i] <= radius else { return nil }
+        return i
+    }
+
+    /// `a` with handle `i` dragged to `p`. The opposite end/corner stays fixed; `constrain` applies the ⇧ snapping.
+    static func reshaped(_ a: Annotation, handle i: Int, to p: CGPoint, constrain: Bool) -> Annotation {
+        var b = a
+        switch a.kind {
+        case .arrow, .line:
+            let fixed = i == 0 ? a.end : a.start
+            let q = constrain ? constrained(a.kind, start: fixed, end: p) : p
+            if i == 0 { b.start = q } else { b.end = q }
+        case .rectangle, .ellipse:
+            let fixed = handles(a)[(i + 2) % 4]
+            b.start = fixed
+            b.end = constrain ? constrained(a.kind, start: fixed, end: p) : p
+        }
+        return b
+    }
+
+    static func moved(_ a: Annotation, dx: CGFloat, dy: CGFloat) -> Annotation {
+        var b = a
+        b.start = CGPoint(x: a.start.x + dx, y: a.start.y + dy)
+        b.end = CGPoint(x: a.end.x + dx, y: a.end.y + dy)
+        return b
+    }
 }

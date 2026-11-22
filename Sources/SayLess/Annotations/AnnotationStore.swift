@@ -38,6 +38,19 @@ final class AnnotationStore {
         replace(with: annotations + [a], actionName: "Draw")
     }
 
+    /// Replaces the annotation with the same id (move, reshape, recolor).
+    func update(_ a: Annotation, actionName: String = "Edit") {
+        guard let i = annotations.firstIndex(where: { $0.id == a.id }), annotations[i] != a else { return }
+        var new = annotations
+        new[i] = a
+        replace(with: new, actionName: actionName)
+    }
+
+    func annotation(_ id: UUID?) -> Annotation? {
+        guard let id else { return nil }
+        return annotations.first { $0.id == id }
+    }
+
     func remove(ids: Set<UUID>) {
         let kept = annotations.filter { !ids.contains($0.id) }
         guard kept.count != annotations.count else { return }

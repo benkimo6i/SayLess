@@ -113,3 +113,57 @@ private func make(_ kind: AnnotationKind, _ s: CGPoint, _ e: CGPoint, width: CGF
     let relaunched = AnnotationStore(fileURL: url)
     #expect(relaunched.annotations == [a])
 }
+
+// MARK: - Editing
+
+@Test func draggingAnArrowTipKeepsTheTailFixed() {
+    let a = make(.arrow, CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0))
+    #expect(Geometry.handleIndex(at: CGPoint(x: 98, y: 3), for: a) == 1)  // grabbed the tip
+    let b = Geometry.reshaped(a, handle: 1, to: CGPoint(x: 100, y: 60), constrain: false)
+    #expect(b.start == a.start)
+    #expect(b.end == CGPoint(x: 100, y: 60))
+
+    let snapped = Geometry.reshaped(a, handle: 1, to: CGPoint(x: 100, y: 10), constrain: true)
+    #expect(abs(snapped.end.y) < 0.001)  // ⇧ snaps back to horizontal
+}
+
+@Test func draggingAShapeCornerKeepsTheOppositeCornerFixed() {
+    let r = make(.rectangle, CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 50))
+    // Handles go counter-clockwise from bottom-left; grab the top-right one (index 2).
+    #expect(Geometry.handleIndex(at: CGPoint(x: 101, y: 49), for: r) == 2)
+    let b = Geometry.reshaped(r, handle: 2, to: CGPoint(x: 150, y: 80), constrain: false)
+    #expect(Geometry.rect(b) == CGRect(x: 0, y: 0, width: 150, height: 80))
+    // Dragging past the fixed corner flips the shape instead of breaking it.
+    let flipped = Geometry.reshaped(r, handle: 2, to: CGPoint(x: -40, y: -20), constrain: false)
+    #expect(Geometry.rect(flipped) == CGRect(x: -40, y: -20, width: 40, height: 20))
+}
+
+@Test func clickPicksTheTopmostAnnotation() {
+    let below = make(.line, CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0))
+    let above = make(.line, CGPoint(x: 50, y: -50), CGPoint(x: 50, y: 50))
+    #expect(Geometry.topmost(at: CGPoint(x: 50, y: 0), in: [below, above])?.id == above.id)
+    #expect(Geometry.topmost(at: CGPoint(x: 10, y: 0), in: [below, above])?.id == below.id)
+    #expect(Geometry.topmost(at: CGPoint(x: 10, y: 40), in: [below, above]) == nil)
+}
+
+@Test func moveAndRecolorAreUndoable() {
+    let store = AnnotationStore(fileURL: nil)
+    let a = make(.ellipse, .zero, CGPoint(x: 40, y: 40))
+    store.add(a)
+
+    let moved = Geometry.moved(a, dx: 10, dy: -5)
+    store.update(moved)
+    var recolored = moved
+    recolored.color = .blue
+    store.update(recolored)
+    #expect(store.annotations == [recolored])
+
+    store.undo()
+    #expect(store.annotations == [moved])
+    store.undo()
+    #expect(store.annotations == [a])
+
+    store.update(a)  // no change: shouldn't add an undo step
+    store.undo()
+    #expect(store.annotations.isEmpty)
+}

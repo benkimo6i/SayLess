@@ -16,15 +16,13 @@ struct RGBA: Codable, Equatable, Hashable {
     var cgColor: CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: a) }
 
     static let red    = RGBA(r: 1.00, g: 0.23, b: 0.19)
-    static let orange = RGBA(r: 1.00, g: 0.58, b: 0.00)
     static let yellow = RGBA(r: 1.00, g: 0.80, b: 0.00)
-    static let green  = RGBA(r: 0.20, g: 0.78, b: 0.35)
     static let blue   = RGBA(r: 0.00, g: 0.48, b: 1.00)
-    static let white  = RGBA(r: 1.00, g: 1.00, b: 1.00)
 
-    /// Toolbar palette, in order (keys 1–6 in draw mode).
-    static let palette: [RGBA] = [.red, .orange, .yellow, .green, .blue, .white]
-    static let names = ["Red", "Orange", "Yellow", "Green", "Blue", "White"]
+    /// Toolbar palette, in order (keys 1–3 in draw mode). Distinct, colorblind-friendly and easy to name
+    /// when describing a screenshot ("the blue box"). Anything else comes from the custom color picker.
+    static let palette: [RGBA] = [.red, .yellow, .blue]
+    static let names = ["Red", "Yellow", "Blue"]
 }
 
 /// One mark on the screen. Points are in global screen coordinates (bottom-left origin),
@@ -76,7 +74,8 @@ enum Tool: String, CaseIterable {
     }
 }
 
+/// One line thickness for everything: clear in screenshots and still readable after AI tools downscale them.
+/// (Each annotation still stores its width, so this can become adjustable again without breaking saved boards.)
 enum StrokeWidth {
-    static let options: [CGFloat] = [3, 5, 8]
-    static let standard: CGFloat = 5
+    static let standard: CGFloat = 4
 }

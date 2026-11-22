@@ -28,6 +28,12 @@ final class OverlayView: NSView {
     private let border = NSView()
     private var hudHide: DispatchWorkItem?
 
+    // Opacity slider, shown while the mouse is over the image
+    private let opacityBar = NSView()
+    private let opacitySlider = NSSlider(value: 0.5, minValue: 0.05, maxValue: 1, target: nil, action: nil)
+    private let opacityLabel = NSTextField(labelWithString: "50%")
+    private var opacityBarHide: DispatchWorkItem?
+
     private var dragStartMouse = NSPoint.zero
     private var dragStartCenter = NSPoint.zero
 
@@ -56,14 +62,19 @@ final class OverlayView: NSView {
         hudLabel.textColor = .white
         hud.addSubview(hudLabel)
         addSubview(hud)
+        buildOpacityBar()
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    // Subviews never steal clicks.
+    // Subviews never steal clicks, except the opacity slider while it's showing.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let p = convert(point, from: superview)
-        return bounds.contains(p) ? self : nil
+        guard bounds.contains(p) else { return nil }
+        if !opacityBar.isHidden, opacityBar.alphaValue > 0, opacityBar.frame.contains(p) {
+            return super.hitTest(point)
+        }
+        return self
     }
 
     override var acceptsFirstResponder: Bool { true }
@@ -171,10 +182,103 @@ final class OverlayView: NSView {
 
     // MARK: - Appearance
 
-    func setOpacity(_ value: CGFloat) {
+    func setOpacity(_ value: CGFloat, showingHUD: Bool = true) {
         opacity = min(max((value * 20).rounded() / 20, 0.05), 1)
         needsDisplay = true
-        showHUD("Opacity \(Int(round(opacity * 100)))%")
+        opacitySlider.doubleValue = Double(opacity)
+        opacityLabel.stringValue = "\(Int(round(opacity * 100)))%"
+        if showingHUD { showHUD("Opacity \(Int(round(opacity * 100)))%") }
+    }
+
+    // MARK: - Opacity slider (appears on hover)
+
+    private func buildOpacityBar() {
+        opacityBar.wantsLayer = true
+        opacityBar.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.72).cgColor
+        opacityBar.layer?.cornerRadius = 9
+        opacityBar.appearance = NSAppearance(named: .darkAqua)
+        opacityBar.alphaValue = 0
+        opacityBar.isHidden = true
+
+        let icon = NSImageView(image: NSImage(systemSymbolName: "circle.lefthalf.filled",
+                                              accessibilityDescription: "Opacity") ?? NSImage())
+        icon.contentTintColor = .white
+        icon.frame = NSRect(x: 8, y: 6, width: 16, height: 16)
+        icon.autoresizingMask = [.maxXMargin]
+        opacityBar.addSubview(icon)
+
+        opacitySlider.controlSize = .small
+        opacitySlider.target = self
+        opacitySlider.action = #selector(opacitySliderChanged)
+        opacitySlider.toolTip = "Opacity of this image"
+        opacitySlider.setAccessibilityLabel("Opacity")
+        opacitySlider.frame = NSRect(x: 28, y: 4, width: 100, height: 20)
+        opacitySlider.autoresizingMask = [.width]
+        opacityBar.addSubview(opacitySlider)
+
+        opacityLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        opacityLabel.textColor = .white
+        opacityLabel.alignment = .right
+        opacityLabel.frame = NSRect(x: 132, y: 7, width: 36, height: 14)
+        opacityLabel.autoresizingMask = [.minXMargin]
+        opacityBar.addSubview(opacityLabel)
+
+        opacityBar.frame = NSRect(x: 0, y: 0, width: 176, height: 28)
+        addSubview(opacityBar)
+    }
+
+    private func positionOpacityBar() {
+        let width = min(200, bounds.width - 20)
+        // Too small to fit a usable slider: rely on the keyboard (1–9, 0, ⌘↑/⌘↓) and the menu instead.
+        let fits = width >= 120 && bounds.height >= 56
+        opacityBar.frame = NSRect(x: (bounds.width - width) / 2, y: 10, width: max(width, 120), height: 28)
+        if !fits { opacityBar.isHidden = true }
+    }
+
+    private func showOpacityBar() {
+        guard hasImage else { return }
+        opacityBarHide?.cancel()
+        positionOpacityBar()
+        guard bounds.width - 20 >= 120, bounds.height >= 56 else { return }
+        opacityBar.isHidden = false
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.15
+            opacityBar.animator().alphaValue = 1
+        }
+    }
+
+    private func hideOpacityBar(after delay: TimeInterval = 0.8) {
+        opacityBarHide?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.3
+                self.opacityBar.animator().alphaValue = 0
+            }, completionHandler: { [weak self] in
+                if self?.opacityBar.alphaValue == 0 { self?.opacityBar.isHidden = true }
+            })
+        }
+        opacityBarHide = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    @objc private func opacitySliderChanged() {
+        setOpacity(CGFloat(opacitySlider.doubleValue), showingHUD: false)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+
+    override func mouseEntered(with event: NSEvent) { showOpacityBar() }
+    override func mouseExited(with event: NSEvent) { hideOpacityBar() }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if !opacityBar.isHidden { positionOpacityBar() }
     }
 
     // MARK: - Drawing
