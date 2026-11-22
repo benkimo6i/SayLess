@@ -81,6 +81,7 @@ extension AppController: NSMenuDelegate {
         menu.addItem(withTitle: "Add Reference Image…", action: #selector(openMenu), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Keyboard Shortcuts", action: #selector(shortcutsMenu), keyEquivalent: "")
+        menu.addItem(withTitle: "Welcome Guide", action: #selector(welcomeMenu), keyEquivalent: "")
         menu.addItem(withTitle: "Settings…", action: #selector(settingsMenu), keyEquivalent: ",")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit SayLess", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -96,6 +97,7 @@ extension AppController: NSMenuDelegate {
         ShortcutSheet.shared.makeKey()
     }
     @objc func settingsMenu() { SettingsWindow.shared.show() }
+    @objc func welcomeMenu() { WelcomeWindow.shared.show() }
     @objc func toggleDrawMenu() { CanvasManager.shared.toggleDrawing() }
     @objc func toggleAnnotationsMenu() {
         CanvasManager.shared.setAnnotationsVisible(!CanvasManager.shared.annotationsVisible)

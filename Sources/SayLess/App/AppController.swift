@@ -31,6 +31,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         Settings.apply()
         toolbar = ToolbarPanel()
         toolbar.orderFrontRegardless()
+        WelcomeWindow.showIfFirstLaunch()
     }
 
     func application(_ app: NSApplication, open urls: [URL]) {
