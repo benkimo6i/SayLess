@@ -5,6 +5,7 @@
   <key>CFBundleName</key><string>SayLess</string>
   <key>CFBundleDisplayName</key><string>SayLess</string>
   <key>CFBundleIdentifier</key><string>io.github.benkimo6i.sayless</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleExecutable</key><string>SayLess</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>1</string>
