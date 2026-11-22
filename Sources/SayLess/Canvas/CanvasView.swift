@@ -397,6 +397,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
 
     override func mouseDown(with e: NSEvent) {
         guard isDrawing else { return }
+        if ShortcutSheet.shared.isVisible { ShortcutSheet.shared.close() }
         if editing != nil {
             finishEditing()  // clicking away from the text being typed just finishes it
             return
@@ -589,8 +590,9 @@ final class CanvasView: NSView, NSTextViewDelegate {
         let step: CGFloat = shift ? 10 : 1
 
         switch e.keyCode {
-        case 53:  // Esc: cancel the current drag, then deselect, then leave draw mode
-            if interaction != nil { cancelInteraction() }
+        case 53:  // Esc: close the cheat sheet, cancel the current drag, then deselect, then leave draw mode
+            if ShortcutSheet.shared.isVisible { ShortcutSheet.shared.close() }
+            else if interaction != nil { cancelInteraction() }
             else if manager.selectedID != nil { manager.selectedID = nil }
             else { manager.setDrawing(false) }
             return
@@ -607,6 +609,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         default: break
         }
 
+        if e.characters == "?" { return ShortcutSheet.shared.toggle() }
         let mods = e.modifierFlags.intersection([.command, .control, .option])
         guard mods.isEmpty, let c = e.charactersIgnoringModifiers?.lowercased().first else {
             return super.keyDown(with: e)

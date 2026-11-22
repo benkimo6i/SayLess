@@ -162,7 +162,7 @@ final class ToolbarView: NSVisualEffectView {
 
         drawButton.title = drawing ? "Done" : "Draw"
         drawButton.image = Self.symbol(drawing ? "checkmark" : "pencil.tip", size: 13)
-        drawButton.toolTip = drawing ? "Finish drawing (Esc). Your apps get the mouse back." : "Draw on the screen"
+        drawButton.toolTip = drawing ? "Finish drawing (Esc). Your apps get the mouse back. Press ? for all shortcuts." : "Draw on the screen"
         drawButton.layer?.backgroundColor = (drawing ? NSColor.controlAccentColor : NSColor.white.withAlphaComponent(0.12)).cgColor
         drawButton.contentTintColor = .white
         drawButton.attributedTitle = NSAttributedString(string: drawButton.title, attributes: [

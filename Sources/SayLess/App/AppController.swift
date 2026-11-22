@@ -11,7 +11,6 @@ final class AppController: NSObject, NSApplicationDelegate {
     private(set) var clickThrough = false
     private(set) var locked = false
     var statusItem: NSStatusItem!
-    var hotKeyRef: EventHotKeyRef?
     private(set) var toolbar: ToolbarPanel!
 
     // MARK: - Lifecycle
@@ -29,6 +28,7 @@ final class AppController: NSObject, NSApplicationDelegate {
 
         CanvasManager.shared.start()  // brings back annotations from the last session
         restoreOverlays()             // and reference images
+        Settings.apply()
         toolbar = ToolbarPanel()
         toolbar.orderFrontRegardless()
     }
@@ -50,6 +50,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     /// Switching to another app (⌘Tab, Dock, …) ends draw mode so the screen is never left "captured".
     func applicationDidResignActive(_ note: Notification) {
         CanvasManager.shared.setDrawing(false)
+        ShortcutSheet.shared.close()
     }
 
     func applicationWillTerminate(_ note: Notification) {

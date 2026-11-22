@@ -80,6 +80,9 @@ extension AppController: NSMenuDelegate {
 
         menu.addItem(withTitle: "Add Reference Image…", action: #selector(openMenu), keyEquivalent: "")
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Keyboard Shortcuts", action: #selector(shortcutsMenu), keyEquivalent: "")
+        menu.addItem(withTitle: "Settings…", action: #selector(settingsMenu), keyEquivalent: ",")
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Quit SayLess", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         for item in menu.items where item.action != nil && item.action != #selector(NSApplication.terminate(_:)) {
@@ -87,6 +90,12 @@ extension AppController: NSMenuDelegate {
         }
     }
 
+    @objc func shortcutsMenu() {
+        ShortcutSheet.shared.show()
+        NSApp.activate()
+        ShortcutSheet.shared.makeKey()
+    }
+    @objc func settingsMenu() { SettingsWindow.shared.show() }
     @objc func toggleDrawMenu() { CanvasManager.shared.toggleDrawing() }
     @objc func toggleAnnotationsMenu() {
         CanvasManager.shared.setAnnotationsVisible(!CanvasManager.shared.annotationsVisible)

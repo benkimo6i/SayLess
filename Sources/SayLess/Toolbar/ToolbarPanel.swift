@@ -56,7 +56,11 @@ final class ToolbarPanel: NSPanel {
                 return
             }
         }
-        // Default: top center of the main display, just under the menu bar.
+        resetPosition()
+    }
+
+    /// Top center of the main display, just under the menu bar.
+    func resetPosition() {
         let visible = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         setFrameOrigin(NSPoint(x: visible.midX - frame.width / 2, y: visible.maxY - frame.height - 12))
     }

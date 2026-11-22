@@ -26,8 +26,13 @@ final class CanvasManager {
         }
     }
 
-    /// Color for the next annotation. Starts as red on every launch.
-    private(set) var color: RGBA = .red
+    /// Color for the next annotation. Starts as the default color (Settings) on every launch.
+    private(set) var color: RGBA = Settings.defaultColor
+
+    func resetColorToDefault() {
+        color = Settings.defaultColor
+        notify()
+    }
 
     /// The annotation being edited (draw mode only). Selection handles never show outside draw mode,
     /// so they can't end up in a screenshot.
