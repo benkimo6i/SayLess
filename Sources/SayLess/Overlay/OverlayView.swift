@@ -9,6 +9,8 @@ final class OverlayView: NSView {
     private var baseSize = NSSize(width: 420, height: 260)  // size in points at scale 1
     private var fitScale: CGFloat = 1
     var name = "Empty overlay"
+    /// Stable identity for saving (its image is stored as <id>.png).
+    var overlayID = UUID()
 
     // Transform state
     var center = NSPoint.zero          // window center in screen coordinates (source of truth)
@@ -33,6 +35,8 @@ final class OverlayView: NSView {
     private let opacitySlider = NSSlider(value: 0.5, minValue: 0.05, maxValue: 1, target: nil, action: nil)
     private let opacityLabel = NSTextField(labelWithString: "50%")
     private var opacityBarHide: DispatchWorkItem?
+    private var opacityIcon: NSImageView?
+    private let closeButton = FirstClickButton()
 
     private var dragStartMouse = NSPoint.zero
     private var dragStartCenter = NSPoint.zero
@@ -85,6 +89,7 @@ final class OverlayView: NSView {
     func setImage(_ image: NSImage, name: String) {
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
         original = cg
+        overlayID = UUID()
         self.name = name
         window?.title = name
         // NSImage.size respects DPI (e.g. Retina screenshots come in at point size).
@@ -103,6 +108,7 @@ final class OverlayView: NSView {
     }
 
     private func refilter() {
+        stateDidChange()
         guard let original else { displayImage = nil; return }
         if !grayscale && !edges { displayImage = original; needsDisplay = true; return }
 
@@ -146,6 +152,12 @@ final class OverlayView: NSView {
         window.setFrame(NSRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
                                width: size.width, height: size.height), display: true)
         needsDisplay = true
+        stateDidChange()
+    }
+
+    /// Anything worth remembering changed (position, size, opacity, filters…).
+    private func stateDidChange() {
+        if hasImage { AppController.shared.scheduleOverlaySave() }
     }
 
     private func setScale(_ s: CGFloat) {
@@ -187,6 +199,7 @@ final class OverlayView: NSView {
         needsDisplay = true
         opacitySlider.doubleValue = Double(opacity)
         opacityLabel.stringValue = "\(Int(round(opacity * 100)))%"
+        stateDidChange()
         if showingHUD { showHUD("Opacity \(Int(round(opacity * 100)))%") }
     }
 
@@ -203,8 +216,7 @@ final class OverlayView: NSView {
         let icon = NSImageView(image: NSImage(systemSymbolName: "circle.lefthalf.filled",
                                               accessibilityDescription: "Opacity") ?? NSImage())
         icon.contentTintColor = .white
-        icon.frame = NSRect(x: 8, y: 6, width: 16, height: 16)
-        icon.autoresizingMask = [.maxXMargin]
+        opacityIcon = icon
         opacityBar.addSubview(icon)
 
         opacitySlider.controlSize = .small
@@ -212,26 +224,41 @@ final class OverlayView: NSView {
         opacitySlider.action = #selector(opacitySliderChanged)
         opacitySlider.toolTip = "Opacity of this image"
         opacitySlider.setAccessibilityLabel("Opacity")
-        opacitySlider.frame = NSRect(x: 28, y: 4, width: 100, height: 20)
-        opacitySlider.autoresizingMask = [.width]
         opacityBar.addSubview(opacitySlider)
 
         opacityLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
         opacityLabel.textColor = .white
         opacityLabel.alignment = .right
-        opacityLabel.frame = NSRect(x: 132, y: 7, width: 36, height: 14)
-        opacityLabel.autoresizingMask = [.minXMargin]
         opacityBar.addSubview(opacityLabel)
 
-        opacityBar.frame = NSRect(x: 0, y: 0, width: 176, height: 28)
+        let x = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Close image")?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
+        closeButton.image = x
+        closeButton.isBordered = false
+        closeButton.imagePosition = .imageOnly
+        closeButton.contentTintColor = NSColor.white.withAlphaComponent(0.85)
+        closeButton.toolTip = "Close this image (Delete)"
+        closeButton.target = self
+        closeButton.action = #selector(closeClicked)
+        opacityBar.addSubview(closeButton)
         addSubview(opacityBar)
     }
 
+    private static let minBarWidth: CGFloat = 150
+
     private func positionOpacityBar() {
-        let width = min(200, bounds.width - 20)
-        // Too small to fit a usable slider: rely on the keyboard (1–9, 0, ⌘↑/⌘↓) and the menu instead.
-        let fits = width >= 120 && bounds.height >= 56
-        opacityBar.frame = NSRect(x: (bounds.width - width) / 2, y: 10, width: max(width, 120), height: 28)
+        let width = min(230, bounds.width - 20)
+        // Too small to fit a usable slider: rely on the keyboard (1–9, 0, ⌘↑/⌘↓, Delete) and the menu instead.
+        let fits = width >= Self.minBarWidth && bounds.height >= 56
+        let w = max(width, Self.minBarWidth)
+        let bar = NSRect(x: ((bounds.width - w) / 2).rounded(), y: 10, width: w, height: 28)
+        opacityBar.frame = bar
+        // Laid out by hand so everything always fits inside the bar: icon · slider · percent · close.
+        opacityIcon?.frame = NSRect(x: 8, y: 6, width: 16, height: 16)
+        closeButton.frame = NSRect(x: bar.width - 6 - 20, y: 4, width: 20, height: 20)
+        let labelWidth: CGFloat = 38
+        opacityLabel.frame = NSRect(x: closeButton.frame.minX - 4 - labelWidth, y: 7, width: labelWidth, height: 14)
+        opacitySlider.frame = NSRect(x: 30, y: 4, width: opacityLabel.frame.minX - 6 - 30, height: 20)
         if !fits { opacityBar.isHidden = true }
     }
 
@@ -239,7 +266,7 @@ final class OverlayView: NSView {
         guard hasImage else { return }
         opacityBarHide?.cancel()
         positionOpacityBar()
-        guard bounds.width - 20 >= 120, bounds.height >= 56 else { return }
+        guard bounds.width - 20 >= Self.minBarWidth, bounds.height >= 56 else { return }
         opacityBar.isHidden = false
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.15
@@ -260,6 +287,10 @@ final class OverlayView: NSView {
         }
         opacityBarHide = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    @objc private func closeClicked() {
+        AppController.shared.close(window as? OverlayWindow)
     }
 
     @objc private func opacitySliderChanged() {
@@ -422,6 +453,9 @@ final class OverlayView: NSView {
         case 124: return nudge(step, 0)    // →
         case 126: return nudge(0, step)    // ↑
         case 125: return nudge(0, -step)   // ↓
+        case 51, 117:  // Delete: close this image (unless locked, so a stray key can't remove it)
+            guard !locked else { return lockedNotice() }
+            return AppController.shared.close(window as? OverlayWindow)
         case 33: return setRotation(rotation - (shift ? 15 : 1))  // [
         case 30: return setRotation(rotation + (shift ? 15 : 1))  // ]
         default: break
@@ -438,10 +472,10 @@ final class OverlayView: NSView {
         case "l": AppController.shared.setLocked(!locked)
         case "h":
             guard hasImage, !locked else { return lockedNotice() }
-            flipH.toggle(); needsDisplay = true; showHUD(flipH ? "Flipped horizontally" : "Flip H off")
+            flipH.toggle(); needsDisplay = true; stateDidChange(); showHUD(flipH ? "Flipped horizontally" : "Flip H off")
         case "v":
             guard hasImage, !locked else { return lockedNotice() }
-            flipV.toggle(); needsDisplay = true; showHUD(flipV ? "Flipped vertically" : "Flip V off")
+            flipV.toggle(); needsDisplay = true; stateDidChange(); showHUD(flipV ? "Flipped vertically" : "Flip V off")
         case "g":
             grayscale.toggle(); refilter(); showHUD("Grayscale \(grayscale ? "ON" : "OFF")")
         case "e":
@@ -460,4 +494,54 @@ final class OverlayView: NSView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         AppController.shared.openImages(from: sender.draggingPasteboard, target: window as? OverlayWindow)
     }
+}
+
+// MARK: - Saving across launches
+
+extension OverlayView {
+    struct Snapshot: Codable {
+        var id: UUID
+        var name: String
+        var center: CGPoint
+        var baseSize: CGSize
+        var fitScale: CGFloat
+        var scale: CGFloat
+        var rotation: CGFloat
+        var flipH: Bool
+        var flipV: Bool
+        var opacity: CGFloat
+        var grayscale: Bool
+        var edges: Bool
+    }
+
+    func snapshot() -> Snapshot? {
+        guard hasImage else { return nil }
+        return Snapshot(id: overlayID, name: name, center: center, baseSize: baseSize, fitScale: fitScale,
+                        scale: scale, rotation: rotation, flipH: flipH, flipV: flipV,
+                        opacity: opacity, grayscale: grayscale, edges: edges)
+    }
+
+    func restore(_ s: Snapshot, image: CGImage) {
+        overlayID = s.id
+        original = image
+        name = s.name
+        window?.title = s.name
+        center = s.center
+        baseSize = s.baseSize
+        fitScale = s.fitScale
+        scale = s.scale
+        rotation = s.rotation
+        flipH = s.flipH
+        flipV = s.flipV
+        grayscale = s.grayscale
+        edges = s.edges
+        setOpacity(s.opacity, showingHUD: false)
+        refilter()
+        updateWindowFrame()
+    }
+}
+
+/// Works on the first click even when SayLess isn't the active app.
+final class FirstClickButton: NSButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

@@ -17,6 +17,10 @@ enum Geometry {
         case .rectangle, .ellipse:
             let side = max(abs(dx), abs(dy))
             return CGPoint(x: start.x + (dx < 0 ? -side : side), y: start.y + (dy < 0 ? -side : side))
+        case .pen, .highlighter:
+            return constrained(.line, start: start, end: end)  // ⇧ draws a straight stroke
+        case .text, .marker:
+            return end
         }
     }
 
@@ -33,7 +37,35 @@ enum Geometry {
         switch a.kind {
         case .arrow, .line: return hypot(a.end.x - a.start.x, a.end.y - a.start.y) >= 4
         case .rectangle, .ellipse: let r = rect(a); return max(r.width, r.height) >= 4
+        case .pen, .highlighter: let r = bounds(of: a.points ?? []); return max(r.width, r.height) >= 3
+        case .text: return !(a.label ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .marker: return true
         }
+    }
+
+    static func bounds(of points: [CGPoint]) -> CGRect {
+        guard let f = points.first else { return .null }
+        return points.reduce(CGRect(origin: f, size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }
+    }
+
+    /// The area an annotation covers (stroke, marker dot or text pill), not counting an attached label.
+    static func extent(_ a: Annotation) -> CGRect {
+        switch a.kind {
+        case .arrow, .line, .rectangle, .ellipse:
+            return rect(a).insetBy(dx: -a.width / 2, dy: -a.width / 2)
+        case .pen, .highlighter:
+            return bounds(of: a.points ?? [a.start, a.end]).insetBy(dx: -a.width / 2, dy: -a.width / 2)
+        case .text:
+            return LabelGeometry.labelRect(for: a) ?? CGRect(origin: a.start, size: .zero)
+        case .marker:
+            let r = LabelGeometry.markerRadius
+            return CGRect(x: a.start.x - r, y: a.start.y - r, width: 2 * r, height: 2 * r)
+        }
+    }
+
+    /// The next number for a marker: one more than the highest on the board.
+    static func nextMarkerNumber(in list: [Annotation]) -> Int {
+        (list.compactMap { $0.kind == .marker ? $0.number : nil }.max() ?? 0) + 1
     }
 
     // MARK: - Paths
@@ -61,7 +93,29 @@ enum Geometry {
             return outline(CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil))
         case .ellipse:
             return outline(CGPath(ellipseIn: rect(s, e), transform: nil))
+        case .pen, .highlighter:
+            return outline(freehandPath(a.points ?? [a.start, a.end], origin: o))
+        case .text, .marker:
+            return CGMutablePath()  // drawn from LabelGeometry
         }
+    }
+
+    /// A smoothed center line through freehand points (quadratic curves through the midpoints).
+    static func freehandPath(_ pts: [CGPoint], origin o: CGPoint = .zero) -> CGPath {
+        let p = CGMutablePath()
+        let q = pts.map { CGPoint(x: $0.x - o.x, y: $0.y - o.y) }
+        guard let first = q.first else { return p }
+        p.move(to: first)
+        guard q.count > 2 else {
+            p.addLine(to: q.count == 2 ? q[1] : first)
+            return p
+        }
+        for i in 1..<(q.count - 1) {
+            let mid = CGPoint(x: (q[i].x + q[i + 1].x) / 2, y: (q[i].y + q[i + 1].y) / 2)
+            p.addQuadCurve(to: mid, control: q[i])
+        }
+        p.addLine(to: q[q.count - 1])
+        return p
     }
 
     /// Shaft plus a slightly rounded triangular head whose tip lands exactly on `e`.
@@ -102,6 +156,14 @@ enum Geometry {
     /// Distance from `p` to the visible stroke's center line (shapes are outlines, so their interior is "far").
     static func distance(from p: CGPoint, to a: Annotation) -> CGFloat {
         switch a.kind {
+        case .pen, .highlighter:
+            let pts = a.points ?? [a.start, a.end]
+            guard pts.count > 1 else { return hypot(p.x - a.start.x, p.y - a.start.y) }
+            return (1..<pts.count).map { segmentDistance(p, pts[$0 - 1], pts[$0]) }.min()!
+        case .text:
+            return rectDistance(p, extent(a))
+        case .marker:
+            return max(0, hypot(p.x - a.start.x, p.y - a.start.y) - LabelGeometry.markerRadius)
         case .arrow, .line:
             return segmentDistance(p, a.start, a.end)
         case .rectangle:
@@ -123,8 +185,19 @@ enum Geometry {
         }
     }
 
+    /// Distance from `p` to a filled rectangle (0 inside).
+    static func rectDistance(_ p: CGPoint, _ r: CGRect) -> CGFloat {
+        let dx = max(r.minX - p.x, 0, p.x - r.maxX)
+        let dy = max(r.minY - p.y, 0, p.y - r.maxY)
+        return hypot(dx, dy)
+    }
+
+    /// Near the stroke, inside a marker or text pill, or on an attached label.
     static func hits(_ p: CGPoint, _ a: Annotation, slop: CGFloat = 8) -> Bool {
-        distance(from: p, to: a) <= a.width / 2 + slop
+        let reach: CGFloat = (a.kind == .text || a.kind == .marker) ? 3 : a.width / 2 + slop
+        if distance(from: p, to: a) <= reach { return true }
+        if a.kind != .text, let label = LabelGeometry.labelRect(for: a) { return rectDistance(p, label) <= 3 }
+        return false
     }
 
     /// The topmost annotation under `p`, if any.
@@ -137,6 +210,8 @@ enum Geometry {
     /// Drag handles: an arrow/line's tail and tip, or a shape's four corners (counter-clockwise from bottom-left).
     static func handles(_ a: Annotation) -> [CGPoint] {
         switch a.kind {
+        case .pen, .highlighter, .text, .marker:
+            return []  // move only
         case .arrow, .line:
             return [a.start, a.end]
         case .rectangle, .ellipse:
@@ -166,6 +241,8 @@ enum Geometry {
             let fixed = handles(a)[(i + 2) % 4]
             b.start = fixed
             b.end = constrain ? constrained(a.kind, start: fixed, end: p) : p
+        case .pen, .highlighter, .text, .marker:
+            break
         }
         return b
     }
@@ -174,6 +251,7 @@ enum Geometry {
         var b = a
         b.start = CGPoint(x: a.start.x + dx, y: a.start.y + dy)
         b.end = CGPoint(x: a.end.x + dx, y: a.end.y + dy)
+        b.points = a.points?.map { CGPoint(x: $0.x + dx, y: $0.y + dy) }
         return b
     }
 }

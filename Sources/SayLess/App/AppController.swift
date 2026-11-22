@@ -28,6 +28,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
 
         CanvasManager.shared.start()  // brings back annotations from the last session
+        restoreOverlays()             // and reference images
         toolbar = ToolbarPanel()
         toolbar.orderFrontRegardless()
     }
@@ -53,6 +54,7 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ note: Notification) {
         CanvasManager.shared.store.saveNow()
+        saveOverlaysNow()
     }
 
     func setToolbarVisible(_ visible: Bool) {
@@ -128,31 +130,39 @@ final class AppController: NSObject, NSApplicationDelegate {
         guard let w else { return }
         w.close()
         overlays.removeAll { $0 === w }
+        scheduleOverlaySave()
         if !clickThrough { overlays.last?.makeKeyAndOrderFront(nil) }
     }
 
     // MARK: - Global modes
 
-    func setClickThrough(_ on: Bool) {
+    /// `quietly`: no flash and no focus change (used when restoring the last session).
+    func setClickThrough(_ on: Bool, quietly: Bool = false) {
         clickThrough = on
         for w in overlays {
             w.ignoresMouseEvents = on
-            w.overlayView.flash(on ? .systemTeal : .systemGray, on ? "Click-through ON" : "Click-through OFF")
+            if !quietly { w.overlayView.flash(on ? .systemTeal : .systemGray, on ? "Click-through ON" : "Click-through OFF") }
         }
+        scheduleOverlaySave()
+        if !quietly { handOffFocus(clickThrough: on) }
+        notifyStateChanged()
+    }
+
+    private func handOffFocus(clickThrough on: Bool) {
         if on {
             NSApp.deactivate()  // hand keyboard focus back to the app underneath
         } else {
             activate()
             overlays.last?.makeKeyAndOrderFront(nil)
         }
-        notifyStateChanged()
     }
 
-    func setLocked(_ on: Bool) {
+    func setLocked(_ on: Bool, quietly: Bool = false) {
         locked = on
-        for w in overlays {
+        for w in overlays where !quietly {
             w.overlayView.flash(on ? .systemOrange : .systemGray, on ? "Locked" : "Unlocked")
         }
+        scheduleOverlaySave()
         notifyStateChanged()
     }
 

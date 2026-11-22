@@ -17,6 +17,7 @@ final class CanvasManager {
     private let defaults = UserDefaults.standard
 
     var tool: Tool {
+        willSet { canvases.forEach { $0.canvasView.finishEditing() } }
         didSet {
             defaults.set(tool.rawValue, forKey: "draw.tool")
             if tool == .eraser { selectedID = nil }
@@ -66,6 +67,7 @@ final class CanvasManager {
         if on {
             annotationsVisible = true
         } else {
+            canvases.forEach { $0.canvasView.finishEditing() }  // keep whatever was being typed
             selectedID = nil
             canvases.forEach { $0.canvasView.cancelInteraction() }
             NSCursor.arrow.set()

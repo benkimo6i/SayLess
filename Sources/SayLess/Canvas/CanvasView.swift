@@ -1,12 +1,12 @@
 import AppKit
 import QuartzCore
 
-/// Renders every annotation as its own lightweight shape layer and handles drawing, editing and erasing.
+/// Renders every annotation as its own lightweight layer and handles drawing, editing, erasing and typing labels.
 /// Only changed annotations are rebuilt, so idle cost is ~zero and drawing touches one layer.
 ///
 /// Editing rule: **click** an annotation to select it, **drag** to draw. Dragging a selected annotation
-/// moves it; dragging one of its handles reshapes it.
-final class CanvasView: NSView {
+/// moves it; dragging one of its handles reshapes it. Double-click (or Return) to type its label.
+final class CanvasView: NSView, NSTextViewDelegate {
     var isDrawing = false {
         didSet {
             guard isDrawing != oldValue else { return }
@@ -23,8 +23,8 @@ final class CanvasView: NSView {
     }
 
     private var interaction: Interaction?
-    private var rendered: [UUID: (annotation: Annotation, layer: CAShapeLayer)] = [:]
-    private let draftLayer = CAShapeLayer()        // new annotation, or the live preview of an edit
+    private var rendered: [UUID: (annotation: Annotation, layer: AnnotationLayer)] = [:]
+    private let draftLayer = AnnotationLayer()     // new annotation, or the live preview of an edit
     private let selectionBoxLayer = CAShapeLayer()
     private let handlesLayer = CAShapeLayer()
     private let border = CALayer()
@@ -32,11 +32,21 @@ final class CanvasView: NSView {
     private var preview: Annotation?               // edited copy shown while moving/reshaping
     private var anchor: CGPoint?                   // where a new drag began: an arrow's tip, or a shape's first corner
     private var lastRawPoint: CGPoint?
+    private var freehand: [CGPoint] = []           // raw points of the pen/highlighter stroke being drawn
     private var erasing: Set<UUID> = []
     private var lastErasePoint: CGPoint?
 
+    // Label editing: a text view inside a pill, laid over where the label will render.
+    private var editing: (target: Annotation, isNew: Bool)?
+    private let editorPill = NSView()
+    private let editorText = NSTextView()
+
     private var manager: CanvasManager { .shared }
     private var origin: CGPoint { window?.frame.origin ?? .zero }
+    private var scale: CGFloat { window?.backingScaleFactor ?? 2 }
+
+    /// A new text's click point sits on the middle of its first line's left edge.
+    private static var textClickOffset: CGFloat { LabelGeometry.pillSize(" ").height / 2 }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -50,6 +60,10 @@ final class CanvasView: NSView {
         selectionBoxLayer.strokeColor = NSColor.white.withAlphaComponent(0.85).cgColor
         selectionBoxLayer.lineWidth = 1
         selectionBoxLayer.lineDashPattern = [4, 3]
+        selectionBoxLayer.shadowColor = NSColor.black.cgColor
+        selectionBoxLayer.shadowOpacity = 0.6
+        selectionBoxLayer.shadowRadius = 1
+        selectionBoxLayer.shadowOffset = .zero
         handlesLayer.fillColor = NSColor.white.cgColor
         handlesLayer.strokeColor = NSColor.controlAccentColor.cgColor
         handlesLayer.lineWidth = 2
@@ -59,6 +73,9 @@ final class CanvasView: NSView {
         handlesLayer.shadowOffset = .zero
 
         for l in [border, draftLayer, selectionBoxLayer, handlesLayer] { layer?.addSublayer(l) }
+        buildEditor()
+        NotificationCenter.default.addObserver(self, selector: #selector(stateChanged),
+                                               name: .sayLessStateChanged, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -71,6 +88,10 @@ final class CanvasView: NSView {
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    @objc private func stateChanged() {
+        if editing != nil { layoutEditor() }  // e.g. a color was picked while typing
+    }
+
     // MARK: - Rendering
 
     func render(_ list: [Annotation]) {
@@ -78,12 +99,12 @@ final class CanvasView: NSView {
             var keep = Set<UUID>()
             for a in list {
                 keep.insert(a.id)
-                let l: CAShapeLayer
+                let l: AnnotationLayer
                 if let r = rendered[a.id] {
                     l = r.layer
                     if r.annotation != a { style(l, a) }
                 } else {
-                    l = CAShapeLayer()
+                    l = AnnotationLayer()
                     style(l, a)
                     layer?.insertSublayer(l, below: draftLayer)
                 }
@@ -95,6 +116,7 @@ final class CanvasView: NSView {
                 rendered[id] = nil
             }
         }
+        if editing != nil { layoutEditor() }
     }
 
     private func opacity(for id: UUID) -> Float {
@@ -102,7 +124,7 @@ final class CanvasView: NSView {
         return erasing.contains(id) ? 0.25 : 1
     }
 
-    /// Handles (and a dashed box for ellipses) around the selected annotation.
+    /// Handles for arrows, lines and shapes; a dashed box for everything else (and around ellipses).
     func renderSelection(_ a: Annotation?) {
         withoutAnimation {
             guard let a else {
@@ -118,37 +140,36 @@ final class CanvasView: NSView {
             }
             handlesLayer.path = handles
             handlesLayer.shadowPath = handles
-            handlesLayer.contentsScale = window?.backingScaleFactor ?? 2
-            if a.kind == .ellipse {
-                selectionBoxLayer.path = CGPath(rect: Geometry.rect(a).offsetBy(dx: -o.x, dy: -o.y), transform: nil)
-            } else {
-                selectionBoxLayer.path = nil
+            handlesLayer.contentsScale = scale
+
+            let box: CGRect?
+            switch a.kind {
+            case .ellipse: box = Geometry.rect(a)
+            case .arrow, .line, .rectangle: box = nil
+            case .pen, .highlighter, .text, .marker: box = Geometry.extent(a).insetBy(dx: -4, dy: -4)
             }
+            selectionBoxLayer.path = box.map { CGPath(rect: $0.offsetBy(dx: -o.x, dy: -o.y), transform: nil) }
+            selectionBoxLayer.contentsScale = scale
         }
     }
 
-    private func style(_ l: CAShapeLayer, _ a: Annotation) {
-        let p = Geometry.path(for: a, origin: origin)
-        l.frame = bounds
-        l.path = p
-        l.fillColor = a.color.cgColor
-        l.strokeColor = nil
-        // A soft dark halo keeps every color readable on any background.
-        l.shadowPath = p
-        l.shadowColor = NSColor.black.cgColor
-        l.shadowOpacity = 0.35
-        l.shadowRadius = 1.5
-        l.shadowOffset = .zero
-        l.contentsScale = window?.backingScaleFactor ?? 2
+    private func style(_ l: AnnotationLayer, _ a: Annotation) {
+        l.update(a, origin: origin, frame: bounds, scale: scale,
+                 hideLabel: editing.map { !$0.isNew && $0.target.id == a.id } ?? false)
+    }
+
+    private func restyle(_ id: UUID) {
+        guard let r = rendered[id] else { return }
+        withoutAnimation { style(r.layer, r.annotation) }
     }
 
     private func updateDraftLayer() {
         withoutAnimation {
             if let a = draft ?? preview {
                 style(draftLayer, a)
+                draftLayer.isHidden = false
             } else {
-                draftLayer.path = nil
-                draftLayer.shadowPath = nil
+                draftLayer.isHidden = true
             }
         }
     }
@@ -174,6 +195,7 @@ final class CanvasView: NSView {
         draft = nil
         anchor = nil
         lastRawPoint = nil
+        freehand = []
         endPreview()
         withoutAnimation { for id in erasing { rendered[id]?.layer.opacity = 1 } }
         erasing = []
@@ -186,6 +208,136 @@ final class CanvasView: NSView {
         CATransaction.setDisableActions(true)
         body()
         CATransaction.commit()
+    }
+
+    // MARK: - Label editing
+
+    private func buildEditor() {
+        editorPill.wantsLayer = true
+        editorPill.layer?.cornerRadius = LabelGeometry.cornerRadius
+        editorPill.layer?.borderColor = NSColor.white.withAlphaComponent(0.9).cgColor
+        editorPill.layer?.borderWidth = 1
+        editorPill.isHidden = true
+
+        let t = editorText
+        t.delegate = self
+        t.isRichText = false
+        t.importsGraphics = false
+        t.allowsUndo = true
+        t.drawsBackground = false
+        t.font = TextLayout.font
+        t.textContainerInset = .zero
+        t.textContainer?.lineFragmentPadding = 0
+        t.textContainer?.widthTracksTextView = false
+        t.textContainer?.containerSize = NSSize(width: TextLayout.maxWidth + 1, height: .greatestFiniteMagnitude)
+        t.isHorizontallyResizable = false
+        t.isVerticallyResizable = false
+        // No red squiggles or auto-replacements ending up in a screenshot.
+        t.isContinuousSpellCheckingEnabled = false
+        t.isGrammarCheckingEnabled = false
+        t.isAutomaticSpellingCorrectionEnabled = false
+        t.isAutomaticTextReplacementEnabled = false
+        t.isAutomaticQuoteSubstitutionEnabled = false
+        t.isAutomaticDashSubstitutionEnabled = false
+        editorPill.addSubview(t)
+        addSubview(editorPill)
+    }
+
+    /// Starts typing the label of `a` (or the text of a new/existing text annotation).
+    private func beginEditing(_ a: Annotation, isNew: Bool) {
+        finishEditing()
+        cancelInteraction()
+        editing = (a, isNew)
+        if !isNew {
+            manager.selectedID = a.id
+            restyle(a.id)  // hide the rendered label; the editor takes its place
+        }
+        editorText.string = a.label ?? ""
+        editorText.undoManager?.removeAllActions()
+        layoutEditor()
+        editorPill.isHidden = false
+        window?.makeKeyAndOrderFront(nil)
+        window?.makeFirstResponder(editorText)
+        editorText.setSelectedRange(NSRange(location: (editorText.string as NSString).length, length: 0))
+    }
+
+    /// The annotation being labeled, as it is now (it may have been recolored while typing).
+    private func editingTarget() -> Annotation? {
+        guard let e = editing else { return nil }
+        if e.isNew {
+            var t = e.target
+            t.color = manager.color
+            return t
+        }
+        return manager.store.annotation(e.target.id)
+    }
+
+    private func layoutEditor() {
+        guard editing != nil else { return }
+        guard let target = editingTarget() else { return finishEditing(commit: false) }  // undone or erased meanwhile
+        var text = editorText.string
+        if text.isEmpty || text.hasSuffix("\n") { text += " " }  // room for the caret on an empty last line
+        let size = LabelGeometry.pillSize(text)
+        let r = LabelGeometry.labelRect(for: target, size: CGSize(width: size.width + 2, height: size.height))
+            .offsetBy(dx: -origin.x, dy: -origin.y)
+        editorPill.frame = r.integral
+        editorPill.layer?.backgroundColor = target.color.cgColor
+        let ink = target.color.contrasting.nsColor
+        editorText.textColor = ink
+        editorText.insertionPointColor = ink
+        editorText.typingAttributes = [.font: TextLayout.font, .foregroundColor: ink]
+        editorText.frame = NSRect(x: LabelGeometry.padX, y: LabelGeometry.padY,
+                                  width: editorPill.bounds.width - LabelGeometry.padX * 2 + 2,
+                                  height: editorPill.bounds.height - LabelGeometry.padY * 2)
+    }
+
+    /// Ends typing. Commits by default; an empty label removes the caption (or the text annotation).
+    func finishEditing(commit: Bool = true) {
+        guard let e = editing else { return }
+        let target = editingTarget()
+        let text = editorText.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        editing = nil
+        editorPill.isHidden = true
+        editorText.string = ""
+        if window?.firstResponder === editorText { window?.makeFirstResponder(self) }
+        if !e.isNew { restyle(e.target.id) }
+        guard commit, var a = target else { return }
+
+        if e.isNew {
+            guard !text.isEmpty else { return }
+            a.label = text
+            manager.store.add(a)
+        } else if a.kind == .text {
+            if text.isEmpty {
+                manager.store.remove(ids: [a.id])
+            } else {
+                a.label = text
+                manager.store.update(a, actionName: "Edit Text")
+            }
+        } else {
+            a.label = text.isEmpty ? nil : text
+            manager.store.update(a, actionName: "Label")
+        }
+    }
+
+    func textDidChange(_ notification: Notification) { layoutEditor() }
+
+    func textView(_ textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+        switch sel {
+        case #selector(NSResponder.insertNewline(_:)):
+            // Return finishes; ⇧Return / ⌥Return start a new line.
+            if NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
+                textView.insertNewlineIgnoringFieldEditor(nil)
+            } else {
+                finishEditing()
+            }
+            return true
+        case #selector(NSResponder.cancelOperation(_:)), #selector(NSResponder.insertTab(_:)):
+            finishEditing()  // Esc keeps what you typed, like clicking away
+            return true
+        default:
+            return false
+        }
     }
 
     // MARK: - Cursor
@@ -203,6 +355,9 @@ final class CanvasView: NSView {
     func refreshCursor(at point: CGPoint? = nil) {
         guard isDrawing, window?.isKeyWindow == true, interaction == nil else { return }
         let p = point ?? NSEvent.mouseLocation
+        if editing != nil, editorPill.frame.contains(CGPoint(x: p.x - origin.x, y: p.y - origin.y)) {
+            return NSCursor.iBeam.set()
+        }
         cursor(at: p).set()
     }
 
@@ -214,7 +369,7 @@ final class CanvasView: NSView {
             if Geometry.hits(p, sel) { return .openHand }
         }
         if Geometry.topmost(at: p, in: manager.store.annotations) != nil { return .pointingHand }
-        return .crosshair
+        return manager.tool == .text ? .iBeam : .crosshair
     }
 
     private static let eraserCursor: NSCursor = {
@@ -242,6 +397,10 @@ final class CanvasView: NSView {
 
     override func mouseDown(with e: NSEvent) {
         guard isDrawing else { return }
+        if editing != nil {
+            finishEditing()  // clicking away from the text being typed just finishes it
+            return
+        }
         let p = globalPoint(e)
         lastRawPoint = p
 
@@ -250,6 +409,10 @@ final class CanvasView: NSView {
             erasing = []
             lastErasePoint = p
             eraseAt(p)
+            return
+        }
+        if e.clickCount == 2, let hit = Geometry.topmost(at: p, in: manager.store.annotations) {
+            beginEditing(hit, isNew: false)  // double-click: type a label (or edit the text)
             return
         }
         if let sel = manager.selected {
@@ -311,10 +474,19 @@ final class CanvasView: NSView {
             let new = draft
             draft = nil
             anchor = nil
-            if let new, Geometry.isMeaningful(new) { manager.store.add(new) }
+            freehand = []
             updateDraftLayer()
+            if let new, new.kind == .text {
+                beginEditing(new, isNew: true)  // text: click (or drag) to place, then type
+            } else if let new, Geometry.isMeaningful(new) {
+                manager.store.add(new)
+            }
         case .pendingSelect(let a, _):
-            manager.selectedID = a.id
+            if manager.tool == .text, a.kind == .text {
+                beginEditing(a, isNew: false)  // text tool: click existing text to edit it
+            } else {
+                manager.selectedID = a.id
+            }
         case .moving, .reshaping:
             let edited = preview
             endPreview()
@@ -343,7 +515,21 @@ final class CanvasView: NSView {
 
     private func startDraft(at p: CGPoint) {
         guard let kind = manager.tool.kind else { return }
-        draft = Annotation(kind: kind, start: p, end: p, color: manager.color, width: StrokeWidth.standard)
+        var a = Annotation(kind: kind, start: p, end: p, color: manager.color, width: StrokeWidth.for(kind))
+        switch kind {
+        case .pen, .highlighter:
+            freehand = [p]
+            a.points = [p]
+        case .marker:
+            a.number = Geometry.nextMarkerNumber(in: manager.store.annotations)
+        case .text:
+            a.label = ""
+            a.start.y += Self.textClickOffset
+            a.end = a.start
+        case .arrow, .line, .rectangle, .ellipse:
+            break
+        }
+        draft = a
         anchor = p
         interaction = .drawing
         updateDraftLayer()
@@ -351,14 +537,27 @@ final class CanvasView: NSView {
 
     private func applyDrag(_ p: CGPoint, shift: Bool) {
         guard var d = draft, let anchor else { return }
-        let moving = shift ? Geometry.constrained(d.kind, start: anchor, end: p) : p
-        if d.kind == .arrow {
+        switch d.kind {
+        case .arrow:
             // Click where the arrow should point; dragging away pulls out the tail.
-            d.start = moving
+            d.start = shift ? Geometry.constrained(.arrow, start: anchor, end: p) : p
             d.end = anchor
-        } else {
+        case .line, .rectangle, .ellipse:
             d.start = anchor
-            d.end = moving
+            d.end = shift ? Geometry.constrained(d.kind, start: anchor, end: p) : p
+        case .pen, .highlighter:
+            if let last = freehand.last, hypot(p.x - last.x, p.y - last.y) >= 1.5 { freehand.append(p) }
+            // ⇧ turns the stroke into a straight one (great for highlighting a line of text).
+            let pts = shift ? [anchor, Geometry.constrained(d.kind, start: anchor, end: p)] : freehand
+            d.points = pts
+            d.start = pts.first ?? anchor
+            d.end = pts.last ?? anchor
+        case .marker:
+            d.start = p  // drag to position it
+            d.end = p
+        case .text:
+            d.start = CGPoint(x: p.x, y: p.y + Self.textClickOffset)
+            d.end = d.start
         }
         draft = d
         updateDraftLayer()
@@ -395,6 +594,9 @@ final class CanvasView: NSView {
             else if manager.selectedID != nil { manager.selectedID = nil }
             else { manager.setDrawing(false) }
             return
+        case 36, 76:  // Return / Enter: label the selection
+            if let sel = manager.selected { beginEditing(sel, isNew: false) }
+            return
         case 51, 117:  // Delete / forward delete
             manager.deleteSelection()
             return
@@ -419,7 +621,8 @@ final class CanvasView: NSView {
     }
 
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
-        guard isDrawing else { return super.performKeyEquivalent(with: e) }
+        // While typing, ⌘Z / ⌘A / ⌘C… belong to the text.
+        guard isDrawing, editing == nil else { return super.performKeyEquivalent(with: e) }
         let mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if mods.contains(.command), !mods.contains(.control), !mods.contains(.option),
            e.charactersIgnoringModifiers?.lowercased() == "z" {

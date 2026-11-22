@@ -54,7 +54,7 @@ final class ToolbarView: NSVisualEffectView {
     // MARK: - Building
 
     private func build() {
-        let handle = NSImageView(image: Self.symbol("line.3.horizontal", size: 11))
+        let handle = DragHandleView(image: Self.symbol("line.3.horizontal", size: 11))
         handle.contentTintColor = .tertiaryLabelColor
         handle.toolTip = "Drag to move the toolbar"
         handle.widthAnchor.constraint(equalToConstant: 16).isActive = true
@@ -75,13 +75,14 @@ final class ToolbarView: NSVisualEffectView {
 
         addSeparator(drawOnly: true)
         for (i, tool) in Tool.allCases.enumerated() {
-            let b = iconButton(tool.symbol, "\(tool.title) (\(String(tool.key).uppercased()))", #selector(toolClicked(_:)))
+            let b = iconButton(tool.symbol, tool.hint, #selector(toolClicked(_:)))
             b.tag = i
             toolButtons[tool] = b
             add(b, drawOnly: true)
         }
 
-        addSeparator(drawOnly: true)
+        // Colors follow the tools after a wider gap rather than a divider; the dots read as their own group.
+        if let last = Tool.allCases.last.flatMap({ toolButtons[$0] }) { stack.setCustomSpacing(12, after: last) }
         for (i, color) in RGBA.palette.enumerated() {
             let s = SwatchView(color: color) { [weak self] in self?.manager.pickColor(color) }
             s.toolTip = "\(RGBA.names[i]) (\(i + 1))"
@@ -112,15 +113,7 @@ final class ToolbarView: NSVisualEffectView {
     }
 
     private func addSeparator(drawOnly: Bool) {
-        let s = NSView()
-        s.wantsLayer = true
-        s.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.18).cgColor
-        s.translatesAutoresizingMaskIntoConstraints = false
-        s.widthAnchor.constraint(equalToConstant: 1).isActive = true
-        s.heightAnchor.constraint(equalToConstant: 20).isActive = true
-        let wrapper = NSStackView(views: [s])
-        wrapper.edgeInsets = NSEdgeInsets(top: 0, left: 5, bottom: 0, right: 5)
-        add(wrapper, drawOnly: drawOnly)
+        add(DividerView(), drawOnly: drawOnly)
     }
 
     private func iconButton(_ symbol: String, _ tip: String, _ action: Selector) -> NSButton {
@@ -260,6 +253,35 @@ final class ToolbarView: NSVisualEffectView {
 }
 
 // MARK: - Small controls
+
+/// The ≡ grip. Image views swallow clicks, so it moves the toolbar itself.
+final class DragHandleView: NSImageView {
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+}
+
+/// A thin vertical line, centered in a button-height box so it lines up with the icons.
+final class DividerView: NSView {
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: 11, height: 30))
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: 11).isActive = true
+        heightAnchor.constraint(equalToConstant: 30).isActive = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var mouseDownCanMoveWindow: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.white.withAlphaComponent(0.18).setFill()
+        let scale = window?.backingScaleFactor ?? 2
+        let x = (floor(bounds.midX * scale) / scale)
+        NSRect(x: x, y: bounds.midY - 10, width: 1, height: 20).fill()
+    }
+}
 
 /// A custom-drawn control that fires on click and never drags the toolbar.
 class ClickableView: NSView {
