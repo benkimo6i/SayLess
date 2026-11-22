@@ -79,7 +79,6 @@ extension AppController: NSMenuDelegate {
         menu.addItem(.separator())
 
         menu.addItem(withTitle: "Add Reference Image…", action: #selector(openMenu), keyEquivalent: "")
-        menu.addItem(withTitle: "Paste Reference Image", action: #selector(pasteMenu), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit SayLess", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
@@ -99,10 +98,6 @@ extension AppController: NSMenuDelegate {
     @objc func openMenu() {
         CanvasManager.shared.setDrawing(false)
         openImagePanel(target: overlays.first { !$0.overlayView.hasImage })
-    }
-    @objc func pasteMenu() {
-        CanvasManager.shared.setDrawing(false)
-        openImages(from: .general, target: overlays.first { !$0.overlayView.hasImage })
     }
     @objc func setOpacityMenu(_ item: NSMenuItem) {
         for w in overlays { w.overlayView.setOpacity(CGFloat(item.tag) / 100) }
