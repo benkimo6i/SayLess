@@ -81,8 +81,7 @@ final class ToolbarView: NSVisualEffectView {
             add(b, drawOnly: true)
         }
 
-        // Colors follow the tools after a wider gap rather than a divider; the dots read as their own group.
-        if let last = Tool.allCases.last.flatMap({ toolButtons[$0] }) { stack.setCustomSpacing(12, after: last) }
+        addSeparator(drawOnly: true)
         for (i, color) in RGBA.palette.enumerated() {
             let s = SwatchView(color: color) { [weak self] in self?.manager.pickColor(color) }
             s.toolTip = "\(RGBA.names[i]) (\(i + 1))"
