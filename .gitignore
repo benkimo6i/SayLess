@@ -5,3 +5,5 @@ build/
 dist/
 *.xcodeproj/
 xcuserdata/
+# Icon and artwork source files (Blender), kept local
+art/

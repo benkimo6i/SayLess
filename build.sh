@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Builds SayLess.app into ./build using Swift Package Manager (no Xcode project needed).
-#   ./build.sh          release build
+#   ./build.sh          release build, plus dist/SayLess.zip for a GitHub release
 #   ./build.sh debug    debug build
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -18,4 +18,12 @@ cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 codesign --force --sign - "$APP" >/dev/null
 echo "Built $PWD/$APP"
+
+if [[ "$CONFIG" == release ]]; then
+  # ditto keeps the code signature and extended attributes intact (plain zip can break them).
+  mkdir -p dist
+  rm -f dist/SayLess.zip
+  ditto -c -k --keepParent "$APP" dist/SayLess.zip
+  echo "Zipped $PWD/dist/SayLess.zip"
+fi
 echo "Run with: open $APP"

@@ -4,8 +4,6 @@
 
 SayLess is a tiny macOS menu-bar app for drawing on your screen. Point at the thing with an arrow, box it, number the steps, add a label, then take a screenshot the way you already do. Paste it into Slack, a bug report, or a chat with Claude, and skip the paragraph of explanation.
 
-<!-- TODO: demo GIF (docs/demo.gif) -->
-
 - **Draw on anything, live.** Arrows, lines, rectangles, ellipses, pen, highlighter, text, numbered markers and an eraser, on top of whatever app is open, across all your displays.
 - **Label any mark.** Double-click an arrow or box (or press Return) to attach a short label.
 - **Everything stays editable.** Select, move, reshape, nudge, duplicate, undo and redo. Your marks stay put until you clear them, even across restarts.
