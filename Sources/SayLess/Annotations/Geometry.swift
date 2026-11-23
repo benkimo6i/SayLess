@@ -160,7 +160,9 @@ enum Geometry {
         case .pen, .highlighter:
             let pts = a.points ?? [a.start, a.end]
             guard pts.count > 1 else { return hypot(p.x - a.start.x, p.y - a.start.y) }
-            return (1..<pts.count).map { segmentDistance(p, pts[$0 - 1], pts[$0]) }.min()!
+            var best = CGFloat.greatestFiniteMagnitude
+            for i in 1..<pts.count { best = min(best, segmentDistance(p, pts[i - 1], pts[i])) }
+            return best
         case .text:
             return rectDistance(p, extent(a))
         case .marker:
@@ -196,7 +198,10 @@ enum Geometry {
     /// Near the stroke, inside a marker or text pill, or on an attached label.
     static func hits(_ p: CGPoint, _ a: Annotation, slop: CGFloat = 8) -> Bool {
         let reach: CGFloat = (a.kind == .text || a.kind == .marker) ? 3 : a.width / 2 + slop
-        if distance(from: p, to: a) <= reach { return true }
+        // Cheap bounding-box reject first: long freehand strokes have thousands of segments,
+        // and this runs for every mark on every mouse move.
+        let near = rectDistance(p, extent(a)) <= reach
+        if near, distance(from: p, to: a) <= reach { return true }
         if a.kind != .text, let label = LabelGeometry.labelRect(for: a) { return rectDistance(p, label) <= 3 }
         return false
     }
@@ -270,8 +275,10 @@ enum Geometry {
     /// and the last keeps its label, so the label stays at the stroke's end.
     static func erasing(_ a: Annotation, at p: CGPoint, radius: CGFloat) -> [Annotation]? {
         guard a.kind.isFreehand else { return nil }
-        let pts = densified(a.points ?? [a.start, a.end])
         let reach = radius + a.width / 2
+        let raw = a.points ?? [a.start, a.end]
+        guard rectDistance(p, bounds(of: raw)) <= reach else { return nil }  // far away: skip densifying
+        let pts = densified(raw)
         let cut = pts.map { hypot($0.x - p.x, $0.y - p.y) <= reach }
         guard cut.contains(true) else { return nil }
 

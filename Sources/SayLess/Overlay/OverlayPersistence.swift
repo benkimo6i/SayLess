@@ -63,15 +63,17 @@ extension AppController {
         guard let data = try? Data(contentsOf: OverlayFiles.index),
               let saved = try? JSONDecoder().decode(SavedOverlays.self, from: data) else { return }
         isRestoringOverlays = true
-        defer { isRestoringOverlays = false }
         for s in saved.overlays {
             guard let src = CGImageSourceCreateWithURL(OverlayFiles.image(s.id) as CFURL, nil),
                   let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { continue }
             let w = newOverlay()
             w.overlayView.restore(s, image: img)
+            w.overlayView.bringOnScreenIfLost()  // its display may have been unplugged since
             w.orderFrontRegardless()
         }
+        isRestoringOverlays = false
         guard !overlays.isEmpty else { return }
+        scheduleOverlaySave()  // remember any image that was brought back on screen
         if saved.locked { setLocked(true, quietly: true) }
         if saved.clickThrough { setClickThrough(true, quietly: true) }
     }

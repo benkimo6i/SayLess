@@ -160,6 +160,28 @@ final class OverlayView: NSView {
         if hasImage { AppController.shared.scheduleOverlaySave() }
     }
 
+    /// The window was moved, by us or by macOS: follow it.
+    func windowDidMove() {
+        guard let f = window?.frame else { return }
+        let c = NSPoint(x: f.midX, y: f.midY)
+        // Our own setFrame rounds to whole points; only a real move (more than rounding) changes `center`.
+        guard abs(c.x - center.x) > 1 || abs(c.y - center.y) > 1 else { return }
+        center = c
+        stateDidChange()
+    }
+
+    /// Moves the image to the middle of the main display if no display shows a usable part of it.
+    func bringOnScreenIfLost() {
+        guard let frame = window?.frame else { return }
+        let visible = NSScreen.screens.contains { s in
+            let i = s.visibleFrame.intersection(frame)
+            return !i.isNull && i.width >= 60 && i.height >= 60
+        }
+        guard !visible, let main = NSScreen.main ?? NSScreen.screens.first else { return }
+        center = NSPoint(x: main.visibleFrame.midX, y: main.visibleFrame.midY)
+        updateWindowFrame()
+    }
+
     private func setScale(_ s: CGFloat) {
         guard hasImage, !locked else { return lockedNotice() }
         let minScale = 20 / max(baseSize.width, baseSize.height)

@@ -26,6 +26,12 @@ final class AppController: NSObject, NSApplicationDelegate {
             self?.updateStatusIcon()
         }
 
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.overlays.forEach { $0.overlayView.bringOnScreenIfLost() }  // a display was unplugged
+        }
+
         CanvasManager.shared.start()  // brings back annotations from the last session
         restoreOverlays()             // and reference images
         Settings.apply()

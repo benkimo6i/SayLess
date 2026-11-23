@@ -249,7 +249,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
 
     /// Starts typing the label of `a` (or the text of a new/existing text annotation).
     private func beginEditing(_ a: Annotation, isNew: Bool) {
-        finishEditing()
+        manager.finishEditingEverywhere()
         cancelInteraction()
         editing = (a, isNew)
         if !isNew {
@@ -278,7 +278,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
 
     private func layoutEditor() {
         guard editing != nil else { return }
-        guard let target = editingTarget() else { return finishEditing(commit: false) }  // undone or erased meanwhile
+        guard let target = editingTarget() else { finishEditing(commit: false); return }  // undone or erased meanwhile
         var text = editorText.string
         if text.isEmpty || text.hasSuffix("\n") { text += " " }  // room for the caret on an empty last line
         let size = LabelGeometry.pillSize(text)
@@ -296,8 +296,9 @@ final class CanvasView: NSView, NSTextViewDelegate {
     }
 
     /// Ends typing. Commits by default; an empty label removes the caption (or the text annotation).
-    func finishEditing(commit: Bool = true) {
-        guard let e = editing else { return }
+    @discardableResult
+    func finishEditing(commit: Bool = true) -> Bool {
+        guard let e = editing else { return false }
         let target = editingTarget()
         let text = editorText.string.trimmingCharacters(in: .whitespacesAndNewlines)
         editing = nil
@@ -305,10 +306,10 @@ final class CanvasView: NSView, NSTextViewDelegate {
         editorText.string = ""
         if window?.firstResponder === editorText { window?.makeFirstResponder(self) }
         if !e.isNew { restyle(e.target.id) }
-        guard commit, var a = target else { return }
+        guard commit, var a = target else { return true }
 
         if e.isNew {
-            guard !text.isEmpty else { return }
+            guard !text.isEmpty else { return true }
             a.label = text
             manager.store.add(a)
         } else if a.kind == .text {
@@ -322,6 +323,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
             a.label = text.isEmpty ? nil : text
             manager.store.update(a, actionName: "Label")
         }
+        return true
     }
 
     func textDidChange(_ notification: Notification) { layoutEditor() }
@@ -402,10 +404,8 @@ final class CanvasView: NSView, NSTextViewDelegate {
     override func mouseDown(with e: NSEvent) {
         guard isDrawing else { return }
         if ShortcutSheet.shared.isVisible { ShortcutSheet.shared.close() }
-        if editing != nil {
-            finishEditing()  // clicking away from the text being typed just finishes it
-            return
-        }
+        // Clicking away from the text being typed (on this display or another) just finishes it.
+        if manager.finishEditingEverywhere() { return }
         let p = globalPoint(e)
         lastRawPoint = p
 
@@ -644,6 +644,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
             if let sel = manager.selected { beginEditing(sel, isNew: false) }
             return
         case 51, 117:  // Delete / forward delete
+            cancelInteraction()  // don't keep dragging a mark that's gone
             manager.deleteSelection()
             return
         case 123 where manager.selectedID != nil: return manager.nudgeSelection(dx: -step, dy: 0)

@@ -17,7 +17,7 @@ final class CanvasManager {
     private let defaults = UserDefaults.standard
 
     var tool: Tool {
-        willSet { canvases.forEach { $0.canvasView.finishEditing() } }
+        willSet { finishEditingEverywhere() }
         didSet {
             defaults.set(tool.rawValue, forKey: "draw.tool")
             if tool == .eraser { selectedID = nil }
@@ -72,7 +72,7 @@ final class CanvasManager {
         if on {
             annotationsVisible = true
         } else {
-            canvases.forEach { $0.canvasView.finishEditing() }  // keep whatever was being typed
+            finishEditingEverywhere()  // keep whatever was being typed
             selectedID = nil
             canvases.forEach { $0.canvasView.cancelInteraction() }
             NSCursor.arrow.set()
@@ -154,6 +154,12 @@ final class CanvasManager {
         if b.kind == .marker { b.number = Geometry.nextMarkerNumber(in: store.annotations) }
         store.add(b, actionName: actionName)
         selectedID = b.id
+    }
+
+    /// Finishes typing a label on any display. Returns true if something was being typed.
+    @discardableResult
+    func finishEditingEverywhere() -> Bool {
+        canvases.reduce(false) { was, c in c.canvasView.finishEditing() || was }
     }
 
     func undo() { store.undo() }

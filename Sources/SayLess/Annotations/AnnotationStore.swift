@@ -93,9 +93,16 @@ final class AnnotationStore {
     }
 
     private func load() {
-        guard let fileURL, let data = try? Data(contentsOf: fileURL),
-              let board = try? JSONDecoder().decode(SavedBoard.self, from: data) else { return }
-        annotations = board.annotations
+        guard let fileURL, let data = try? Data(contentsOf: fileURL) else { return }
+        do {
+            annotations = try JSONDecoder().decode(SavedBoard.self, from: data).annotations
+        } catch {
+            // Corrupt, or written by a newer SayLess: keep it aside instead of overwriting it on the next save.
+            let stamp = Int(Date().timeIntervalSince1970)
+            let aside = fileURL.deletingLastPathComponent().appendingPathComponent("annotations.unreadable-\(stamp).json")
+            try? FileManager.default.moveItem(at: fileURL, to: aside)
+            NSLog("SayLess: could not read annotations (\(error)); moved them to \(aside.path)")
+        }
     }
 
     private func scheduleSave() {

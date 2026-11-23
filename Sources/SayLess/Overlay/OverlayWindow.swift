@@ -17,6 +17,11 @@ final class OverlayWindow: NSWindow {
         contentView = overlayView
         overlayView.center = center
         overlayView.updateWindowFrame()
+        // macOS moves windows itself (e.g. off a display that was unplugged): keep `center` in step,
+        // or the next drag or resize would jump back to the old spot.
+        NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: self, queue: .main) { [weak self] _ in
+            self?.overlayView.windowDidMove()
+        }
     }
 
     override var canBecomeKey: Bool { true }
