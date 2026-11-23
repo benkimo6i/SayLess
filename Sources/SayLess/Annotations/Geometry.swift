@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Pure geometry for annotations: shift-constraints, outline paths and hit-testing.
 enum Geometry {
@@ -245,6 +246,49 @@ enum Geometry {
             break
         }
         return b
+    }
+
+    // MARK: - Partial erase
+
+    /// `pts` with extra points added so no two neighbors are more than `spacing` apart
+    /// (a ⇧-straight stroke is just two points, and fast strokes can have long gaps).
+    static func densified(_ pts: [CGPoint], spacing: CGFloat = 2) -> [CGPoint] {
+        guard let first = pts.first else { return [] }
+        var out = [first]
+        for (a, b) in zip(pts, pts.dropFirst()) {
+            let n = Int((hypot(b.x - a.x, b.y - a.y) / spacing).rounded(.up))
+            for i in stride(from: 1, through: max(n, 1), by: 1) {
+                let t = CGFloat(i) / CGFloat(max(n, 1))
+                out.append(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
+            }
+        }
+        return out
+    }
+
+    /// A pen/highlighter stroke with the part within `radius` of `p` rubbed out: nil if untouched,
+    /// otherwise the pieces left over (empty when nothing is left). The first piece keeps the stroke's id,
+    /// and the last keeps its label, so the label stays at the stroke's end.
+    static func erasing(_ a: Annotation, at p: CGPoint, radius: CGFloat) -> [Annotation]? {
+        guard a.kind.isFreehand else { return nil }
+        let pts = densified(a.points ?? [a.start, a.end])
+        let reach = radius + a.width / 2
+        let cut = pts.map { hypot($0.x - p.x, $0.y - p.y) <= reach }
+        guard cut.contains(true) else { return nil }
+
+        var runs: [[CGPoint]] = [[]]
+        for (q, gone) in zip(pts, cut) {
+            if gone { if !runs[runs.count - 1].isEmpty { runs.append([]) } } else { runs[runs.count - 1].append(q) }
+        }
+        let kept = runs.filter { $0.count >= 3 }  // shorter crumbs (< ~4pt) would just be specks
+        return kept.enumerated().map { i, run in
+            var b = a
+            if i > 0 { b.id = UUID() }
+            b.points = run
+            b.start = run.first!
+            b.end = run.last!
+            b.label = i == kept.count - 1 ? a.label : nil
+            return b
+        }
     }
 
     static func moved(_ a: Annotation, dx: CGFloat, dy: CGFloat) -> Annotation {

@@ -119,6 +119,43 @@ final class CanvasManager {
         store.update(Geometry.moved(a, dx: dx, dy: dy), actionName: "Move")
     }
 
+    // MARK: - Copy, paste, duplicate (SayLess's own clipboard, so the system one is left alone)
+
+    private var copied: Annotation?
+    private var pasteCount = 0
+    static let pasteOffset: CGFloat = 16
+
+    /// Returns false when nothing is selected.
+    func copySelection() -> Bool {
+        guard let a = selected else { return false }
+        copied = a
+        pasteCount = 0
+        return true
+    }
+
+    /// Pastes a copy of the copied mark, a step further down-right each time. False if nothing was copied.
+    func paste() -> Bool {
+        guard let a = copied else { return false }
+        pasteCount += 1
+        addCopy(of: a, offset: Self.pasteOffset * CGFloat(pasteCount), actionName: "Paste")
+        return true
+    }
+
+    /// Duplicates the selection just down-right of it. False when nothing is selected.
+    func duplicateSelection() -> Bool {
+        guard let a = selected else { return false }
+        addCopy(of: a, offset: Self.pasteOffset, actionName: "Duplicate")
+        return true
+    }
+
+    private func addCopy(of a: Annotation, offset d: CGFloat, actionName: String) {
+        var b = Geometry.moved(a, dx: d, dy: -d)
+        b.id = UUID()
+        if b.kind == .marker { b.number = Geometry.nextMarkerNumber(in: store.annotations) }
+        store.add(b, actionName: actionName)
+        selectedID = b.id
+    }
+
     func undo() { store.undo() }
     func redo() { store.redo() }
     func clear() { store.clear() }

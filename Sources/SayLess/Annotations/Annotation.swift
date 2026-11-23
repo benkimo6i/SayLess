@@ -95,6 +95,7 @@ enum Tool: String, CaseIterable {
         case .pen, .highlighter: return base + ". Hold ⇧ for a straight stroke"
         case .text: return base + ". Click, type, Return. Double-click any mark to label it"
         case .marker: return base + ". Click to drop the next number"
+        case .eraser: return base + ". Rubs out pen and highlighter; removes other marks whole"
         default: return base
         }
     }

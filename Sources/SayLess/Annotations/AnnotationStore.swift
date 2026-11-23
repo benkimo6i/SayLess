@@ -34,8 +34,10 @@ final class AnnotationStore {
 
     // MARK: - Edits (each is one undo step)
 
-    func add(_ a: Annotation) {
-        replace(with: annotations + [a], actionName: "Draw")
+    func add(_ a: Annotation) { add(a, actionName: "Draw") }
+
+    func add(_ a: Annotation, actionName: String) {
+        replace(with: annotations + [a], actionName: actionName)
     }
 
     /// Replaces the annotation with the same id (move, reshape, recolor).
@@ -55,6 +57,12 @@ final class AnnotationStore {
         let kept = annotations.filter { !ids.contains($0.id) }
         guard kept.count != annotations.count else { return }
         replace(with: kept, actionName: "Erase")
+    }
+
+    /// Replaces every annotation at once, as one undo step (e.g. an eraser swipe that cut some strokes).
+    func setAll(_ new: [Annotation], actionName: String) {
+        guard new != annotations else { return }
+        replace(with: new, actionName: actionName)
     }
 
     func clear() {

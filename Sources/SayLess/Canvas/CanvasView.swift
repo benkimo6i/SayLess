@@ -33,8 +33,11 @@ final class CanvasView: NSView, NSTextViewDelegate {
     private var anchor: CGPoint?                   // where a new drag began: an arrow's tip, or a shape's first corner
     private var lastRawPoint: CGPoint?
     private var freehand: [CGPoint] = []           // raw points of the pen/highlighter stroke being drawn
-    private var erasing: Set<UUID> = []
+    private var erasing: Set<UUID> = []            // whole marks the eraser has touched (removed on mouse up)
+    private var cutStrokes: [UUID: [Annotation]] = [:]  // pen/highlighter strokes rubbed out in part: what's left
+    private var pieceLayers: [UUID: [AnnotationLayer]] = [:]
     private var lastErasePoint: CGPoint?
+    private static let eraserRadius: CGFloat = 8
 
     // Label editing: a text view inside a pill, laid over where the label will render.
     private var editing: (target: Annotation, isNew: Bool)?
@@ -120,7 +123,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
     }
 
     private func opacity(for id: UUID) -> Float {
-        if preview?.id == id { return 0 }   // the preview copy stands in for it
+        if preview?.id == id || cutStrokes[id] != nil { return 0 }   // a preview copy or the cut pieces stand in for it
         return erasing.contains(id) ? 0.25 : 1
     }
 
@@ -197,9 +200,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         lastRawPoint = nil
         freehand = []
         endPreview()
-        withoutAnimation { for id in erasing { rendered[id]?.layer.opacity = 1 } }
-        erasing = []
-        lastErasePoint = nil
+        resetErase()
         renderSelection(manager.isDrawing ? manager.selected : nil)
     }
 
@@ -224,6 +225,9 @@ final class CanvasView: NSView, NSTextViewDelegate {
         t.isRichText = false
         t.importsGraphics = false
         t.allowsUndo = true
+        // Otherwise focusing the editor pushes its text color into the shared color panel, which fires the
+        // toolbar's "color picked" action and recolors the mark being labeled.
+        t.usesFontPanel = false
         t.drawsBackground = false
         t.font = TextLayout.font
         t.textContainerInset = .zero
@@ -467,10 +471,12 @@ final class CanvasView: NSView, NSTextViewDelegate {
 
         switch finished {
         case .erasing:
-            let ids = erasing
-            erasing = []
-            lastErasePoint = nil
-            manager.store.remove(ids: ids)
+            var result: [Annotation] = []
+            for a in manager.store.annotations where !erasing.contains(a.id) {
+                result += cutStrokes[a.id] ?? [a]
+            }
+            resetErase()
+            manager.store.setAll(result, actionName: "Erase")  // one undo step for the whole swipe
         case .drawing:
             let new = draft
             draft = nil
@@ -573,13 +579,51 @@ final class CanvasView: NSView, NSTextViewDelegate {
         }
     }
 
+    /// Pen and highlighter strokes are rubbed out where the eraser passes; any other mark is removed whole.
+    /// Nothing is committed until mouse up, so the swipe is one undo step.
     private func eraseAt(_ p: CGPoint) {
         withoutAnimation {
-            for a in manager.store.annotations where !erasing.contains(a.id) && Geometry.hits(p, a) {
-                erasing.insert(a.id)
-                rendered[a.id]?.layer.opacity = 0.25  // preview; removed for real on mouse up (one undo step)
+            for a in manager.store.annotations where !erasing.contains(a.id) {
+                if a.kind.isFreehand {
+                    var changed = false
+                    let pieces = (cutStrokes[a.id] ?? [a]).flatMap { piece -> [Annotation] in
+                        guard let left = Geometry.erasing(piece, at: p, radius: Self.eraserRadius) else { return [piece] }
+                        changed = true
+                        return left
+                    }
+                    if changed { showPieces(pieces, of: a.id) }
+                } else if Geometry.hits(p, a) {
+                    erasing.insert(a.id)
+                    rendered[a.id]?.layer.opacity = 0.25  // faded preview
+                }
             }
         }
+    }
+
+    /// Shows what's left of a cut stroke in place of the original, at the same depth.
+    private func showPieces(_ pieces: [Annotation], of id: UUID) {
+        cutStrokes[id] = pieces
+        pieceLayers[id]?.forEach { $0.removeFromSuperlayer() }
+        guard let original = rendered[id]?.layer else { return }
+        original.opacity = 0
+        pieceLayers[id] = pieces.map { piece in
+            let l = AnnotationLayer()
+            style(l, piece)
+            layer?.insertSublayer(l, above: original)
+            return l
+        }
+    }
+
+    private func resetErase() {
+        withoutAnimation {
+            pieceLayers.values.joined().forEach { $0.removeFromSuperlayer() }
+            pieceLayers = [:]
+            let touched = erasing.union(cutStrokes.keys)
+            erasing = []
+            cutStrokes = [:]
+            for id in touched { rendered[id]?.layer.opacity = opacity(for: id) }
+        }
+        lastErasePoint = nil
     }
 
     // MARK: - Keyboard (only while SayLess is in draw mode and focused, so no clashes with other apps)
@@ -632,6 +676,15 @@ final class CanvasView: NSView, NSTextViewDelegate {
             cancelInteraction()
             if mods.contains(.shift) { manager.redo() } else { manager.undo() }
             return true
+        }
+        // ⌘C / ⌘V / ⌘D copy, paste and duplicate marks (when there's something to copy or paste).
+        if mods.subtracting([.numericPad, .function, .capsLock]) == .command, interaction == nil {
+            switch e.charactersIgnoringModifiers?.lowercased() {
+            case "c": if manager.copySelection() { return true }
+            case "v": if manager.paste() { return true }
+            case "d": if manager.duplicateSelection() { return true }
+            default: break
+            }
         }
         return super.performKeyEquivalent(with: e)
     }

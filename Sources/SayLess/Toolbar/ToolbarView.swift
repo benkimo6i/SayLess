@@ -222,7 +222,9 @@ final class ToolbarView: NSVisualEffectView {
     }
 
     @objc private func colorPanelChanged(_ panel: NSColorPanel) {
-        if let c = RGBA(panel.color) { manager.pickColor(c) }
+        // Only real picks: a hidden panel can still be poked by other code (e.g. a text view syncing its color).
+        guard panel.isVisible, let c = RGBA(panel.color) else { return }
+        manager.pickColor(c)
     }
 
     @objc private func addImage() {
