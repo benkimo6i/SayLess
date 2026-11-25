@@ -115,16 +115,18 @@ enum LabelGeometry {
         }
     }
 
-    /// A box just past `p`, continuing the direction from `from` to `p`.
+    /// A box just past `p`, on the side the direction from `from` to `p` points to (one of eight).
+    /// The edge or corner nearest `p` stays put, so the pill grows away from the mark as text is typed
+    /// and sits the same small gap from it whatever its size.
     private static func rect(beyond p: CGPoint, awayFrom from: CGPoint, size: CGSize, extra: CGFloat = 0) -> CGRect {
         var ux = p.x - from.x, uy = p.y - from.y
         let len = hypot(ux, uy)
         if len < 0.5 { ux = 1; uy = 0 } else { ux /= len; uy /= len }
-        // How far the box reaches along the direction from its center, so its edge sits `gap` from `p`.
-        let reach = size.width / 2 * abs(ux) + size.height / 2 * abs(uy)
-        let d = reach + gap + extra
-        let c = CGPoint(x: p.x + ux * d, y: p.y + uy * d)
-        return CGRect(x: c.x - size.width / 2, y: c.y - size.height / 2, width: size.width, height: size.height)
+        let d = gap + extra
+        let side: CGFloat = 0.38  // sin 22.5°: splits directions into eight sectors
+        let x = ux > side ? p.x + d : ux < -side ? p.x - d - size.width : p.x - size.width / 2
+        let y = uy > side ? p.y + d : uy < -side ? p.y - d - size.height : p.y - size.height / 2
+        return CGRect(x: x, y: y, width: size.width, height: size.height)
     }
 
     /// Pill background plus the glyphs placed inside it, in canvas coordinates.

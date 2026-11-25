@@ -34,7 +34,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
     private var lastRawPoint: CGPoint?
     private var freehand: [CGPoint] = []           // raw points of the pen/highlighter stroke being drawn
     private var erasing: Set<UUID> = []            // whole marks the eraser has touched (removed on mouse up)
-    private var cutStrokes: [UUID: [Annotation]] = [:]  // pen/highlighter strokes rubbed out in part: what's left
+    private var cutStrokes: [UUID: [Annotation]] = [:]  // marks rubbed out in part: what's left of each
     private var pieceLayers: [UUID: [AnnotationLayer]] = [:]
     private var lastErasePoint: CGPoint?
     private static let eraserRadius: CGFloat = 8
@@ -587,6 +587,12 @@ final class CanvasView: NSView, NSTextViewDelegate {
                 if Geometry.erasesPartly(a.kind) {
                     var changed = false
                     let pieces = (cutStrokes[a.id] ?? [a]).flatMap { piece -> [Annotation] in
+                        // A label left behind as text by an earlier cut in this swipe is removed whole, like any text.
+                        if !Geometry.erasesPartly(piece.kind) {
+                            guard Geometry.hits(p, piece) else { return [piece] }
+                            changed = true
+                            return []
+                        }
                         guard let left = Geometry.erasing(piece, at: p, radius: Self.eraserRadius) else { return [piece] }
                         changed = true
                         return left
@@ -678,10 +684,9 @@ final class CanvasView: NSView, NSTextViewDelegate {
             if mods.contains(.shift) { manager.redo() } else { manager.undo() }
             return true
         }
-        // ⇧⌘C copies every note as a numbered list.
+        // ⇧⌘C copies every note (it doesn't change the board, so a stroke or swipe in progress carries on).
         if mods.subtracting([.numericPad, .function, .capsLock]) == [.command, .shift],
            e.charactersIgnoringModifiers?.lowercased() == "c" {
-            cancelInteraction()
             AppController.shared.copyNotes()
             return true
         }

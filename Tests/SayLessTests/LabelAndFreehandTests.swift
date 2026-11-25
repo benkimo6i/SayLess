@@ -115,3 +115,19 @@ private func make(_ kind: AnnotationKind, _ s: CGPoint, _ e: CGPoint, label: Str
     let e = Geometry.constrained(.highlighter, start: .zero, end: CGPoint(x: 200, y: 12))
     #expect(abs(e.y) < 0.001)
 }
+
+@Test func arrowLabelsHugTheTailAndGrowAwayFromIt() throws {
+    // A diagonal arrow pointing down-right: its tail is at (0,0), so the label sits up and to the left.
+    var a = make(.arrow, .zero, CGPoint(x: 100, y: -100))
+    a.label = "Hi"
+    let short = try #require(LabelGeometry.labelRect(for: a))
+    a.label = "A much longer label typed out"
+    let long = try #require(LabelGeometry.labelRect(for: a))
+    #expect(short.maxX == long.maxX && short.minY == long.minY)   // the corner by the tail doesn't move
+    #expect(Geometry.rectDistance(.zero, long) < 12)              // and stays close however wide it gets
+    // Pointing straight right: the pill is beside the tail, centered on it.
+    var flat = make(.arrow, .zero, CGPoint(x: -100, y: 0))
+    flat.label = "Here"
+    let r = try #require(LabelGeometry.labelRect(for: flat))
+    #expect(r.minX > 0 && r.minX < 12 && abs(r.midY) < 0.5)
+}

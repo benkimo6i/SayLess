@@ -41,6 +41,8 @@ final class ToastPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     /// Shows `text` centered under `anchor` (or above it, if there's no room below) for about 1.5 seconds.
+    private var generation = 0
+
     func show(_ text: String, below anchor: NSRect) {
         label.stringValue = text
         label.sizeToFit()
@@ -51,14 +53,21 @@ final class ToastPanel: NSPanel {
         setFrame(NSRect(origin: origin, size: size), display: true)
 
         hide?.cancel()
-        alphaValue = 1
+        generation += 1
+        let shown = generation
+        // A zero-length animation replaces a fade still running from the last toast, so it can't finish at 0.
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0
+            animator().alphaValue = 1
+        }
         orderFrontRegardless()
         let work = DispatchWorkItem { [weak self] in
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.3
                 self?.animator().alphaValue = 0
             }, completionHandler: { [weak self] in
-                if self?.alphaValue == 0 { self?.orderOut(nil) }
+                // A newer toast may have been shown during the fade: leave it up.
+                if let self, self.generation == shown { self.orderOut(nil) }
             })
         }
         hide = work

@@ -66,10 +66,13 @@ final class ToolbarPanel: NSPanel {
         setFrameOrigin(NSPoint(x: visible.midX - frame.width / 2, y: visible.maxY - frame.height - 12))
     }
 
-    /// "Copied 3 notes": the button turns into a checkmark and a toast shows under the toolbar.
+    /// "Copied 3 notes": the button turns into a checkmark and a toast confirms.
     func showCopied(count: Int) {
         if count > 0 { bar.flashCopied() }
-        toast.show(count == 0 ? "No notes to copy" : count == 1 ? "Copied 1 note" : "Copied \(count) notes", below: frame)
+        // Under the toolbar, or at the top of the main display when the toolbar is hidden (copied from the menu).
+        let visible = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        let anchor = isVisible ? frame : NSRect(x: visible.midX, y: visible.maxY - 4, width: 0, height: 0)
+        toast.show(count == 0 ? "No notes to copy" : count == 1 ? "Copied 1 note" : "Copied \(count) notes", below: anchor)
     }
 
     @objc private func didMove() {

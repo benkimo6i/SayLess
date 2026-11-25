@@ -294,19 +294,42 @@ enum Geometry {
         }
     }
 
+    /// Cheap check that the eraser at `p` can't reach the mark's line: skips densifying a big shape's outline
+    /// for every eraser sample inside it. (The ellipse shrunk by `reach` lies inside its inner offset curve.)
+    private static func clearlyMisses(_ p: CGPoint, _ a: Annotation, reach: CGFloat) -> Bool {
+        if rectDistance(p, extent(a)) > reach { return true }
+        switch a.kind {
+        case .line, .arrow, .rectangle: return distance(from: p, to: a) > reach + 1
+        case .ellipse:
+            let r = rect(a)
+            let rx = r.width / 2 - reach, ry = r.height / 2 - reach
+            guard rx > 0, ry > 0 else { return false }
+            let dx = (p.x - r.midX) / rx, dy = (p.y - r.midY) / ry
+            return dx * dx + dy * dy < 1
+        default: return false
+        }
+    }
+
     /// A mark with the part within `radius` of `p` rubbed out: nil if untouched (or not partly erasable),
-    /// otherwise the pieces left over (empty when nothing is left). The first piece keeps the mark's id,
-    /// and the last keeps its label, so the label stays at the mark's end.
+    /// otherwise what's left (empty when nothing is). The first piece keeps the mark's id.
     /// Lines stay lines and the piece still reaching an arrow's tip keeps the head; a cut rectangle or
     /// ellipse becomes pen strokes along its outline, which look the same.
+    /// The label never moves: it stays on the piece that still holds the end it's anchored to (an arrow's
+    /// tail, a line's or stroke's last point), or else becomes a standalone text note where it was.
+    /// Rubbing over the label pill removes just the label.
     static func erasing(_ a: Annotation, at p: CGPoint, radius: CGFloat) -> [Annotation]? {
         guard erasesPartly(a.kind) else { return nil }
         let reach = radius + a.width / 2
-        guard rectDistance(p, extent(a)) <= reach else { return nil }  // far away: skip densifying
+        let labelRect = LabelGeometry.labelRect(for: a)
+        let labelHit = labelRect.map { rectDistance(p, $0) <= radius } ?? false
+        let lineMissed = clearlyMisses(p, a, reach: reach)
+        if lineMissed && !labelHit { return nil }
+
         let closed = a.kind == .rectangle || a.kind == .ellipse
         let pts = densified(outlinePoints(a))
-        let cut = pts.map { hypot($0.x - p.x, $0.y - p.y) <= reach }
-        guard cut.contains(true) else { return nil }
+        let cut = lineMissed ? pts.map { _ in false } : pts.map { hypot($0.x - p.x, $0.y - p.y) <= reach }
+        guard cut.contains(true) || labelHit else { return nil }
+        let label = labelHit ? nil : a.label
 
         var runs: [[CGPoint]] = [[]]
         for (q, gone) in zip(pts, cut) {
@@ -318,23 +341,47 @@ enum Geometry {
             runs[0] = runs.removeLast() + runs[0].dropFirst()  // the loop's first and last points are the same
         }
         let kept = runs.filter { $0.count >= 3 }  // shorter crumbs (< ~4pt) would just be specks
-        return kept.enumerated().map { i, run in
+        if !cut.contains(true) {  // only the label was rubbed out
+            var b = a
+            b.label = nil
+            return [b]
+        }
+        // The end the label hangs off: an arrow's tail, otherwise the last point (none for shapes).
+        let labelEnd: CGPoint? = closed ? nil : a.kind == .arrow ? pts.first! : pts.last!
+        var labelPlaced = label == nil
+        var pieces = kept.enumerated().map { i, run -> Annotation in
             var b = a
             if i > 0 { b.id = UUID() }
-            b.label = i == kept.count - 1 ? a.label : nil
+            b.label = nil
             b.start = run.first!
             b.end = run.last!
             switch a.kind {
             case .line, .arrow:
                 b.points = nil
-                // Only the piece that still ends at the tip keeps the arrowhead.
-                if a.kind == .arrow, run.last! != pts.last! { b.kind = .line }
+                if a.kind == .arrow, run.last! != pts.last! {
+                    // Only the piece that still ends at the tip keeps the arrowhead. The tail piece becomes a line
+                    // drawn towards the tail, so a line's label (past its end) lands where the arrow's was.
+                    b.kind = .line
+                    swap(&b.start, &b.end)
+                }
             default:
                 if closed { b.kind = .pen }
                 b.points = run
             }
+            if !labelPlaced, let end = labelEnd, run.contains(end) {
+                b.label = label
+                labelPlaced = true
+            }
             return b
         }
+        if !labelPlaced, !pieces.isEmpty, let r = labelRect {
+            // Its anchor is gone (or it's a shape's label): keep the note right where it was.
+            var note = Annotation(kind: .text, start: CGPoint(x: r.minX, y: r.maxY), end: CGPoint(x: r.minX, y: r.maxY),
+                                  color: a.color, width: a.width, label: label)
+            note.noteOrder = a.noteOrder
+            pieces.append(note)
+        }
+        return pieces
     }
 
     static func moved(_ a: Annotation, dx: CGFloat, dy: CGFloat) -> Annotation {
