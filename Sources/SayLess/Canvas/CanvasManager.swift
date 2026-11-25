@@ -151,6 +151,7 @@ final class CanvasManager {
     private func addCopy(of a: Annotation, offset d: CGFloat, actionName: String) {
         var b = Geometry.moved(a, dx: d, dy: -d)
         b.id = UUID()
+        b.noteOrder = nil  // a copy is written now, so it's numbered last
         if b.kind == .marker { b.number = Geometry.nextMarkerNumber(in: store.annotations) }
         store.add(b, actionName: actionName)
         selectedID = b.id
@@ -160,6 +161,18 @@ final class CanvasManager {
     @discardableResult
     func finishEditingEverywhere() -> Bool {
         canvases.reduce(false) { was, c in c.canvasView.finishEditing() || was }
+    }
+
+    /// Copies every note, one per line: marker captions as numbered steps, then the rest as bullets. Returns how many.
+    @discardableResult
+    func copyNotes() -> Int {
+        finishEditingEverywhere()  // include whatever is being typed
+        let notes = Notes.ordered(store.annotations)
+        guard !notes.isEmpty else { return 0 }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(Notes.clipboardText(store.annotations), forType: .string)
+        return notes.count
     }
 
     func undo() { store.undo() }

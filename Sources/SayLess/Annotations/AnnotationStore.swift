@@ -75,6 +75,7 @@ final class AnnotationStore {
 
     private func replace(with new: [Annotation], actionName: String) {
         let old = annotations
+        let new = Notes.normalized(new)
         let grouping = !undoManager.isUndoing && !undoManager.isRedoing
         if grouping { undoManager.beginUndoGrouping() }
         undoManager.registerUndo(withTarget: self) { $0.replace(with: old, actionName: actionName) }
@@ -95,7 +96,7 @@ final class AnnotationStore {
     private func load() {
         guard let fileURL, let data = try? Data(contentsOf: fileURL) else { return }
         do {
-            annotations = try JSONDecoder().decode(SavedBoard.self, from: data).annotations
+            annotations = Notes.normalized(try JSONDecoder().decode(SavedBoard.self, from: data).annotations)
         } catch {
             // Corrupt, or written by a newer SayLess: keep it aside instead of overwriting it on the next save.
             let stamp = Int(Date().timeIntervalSince1970)

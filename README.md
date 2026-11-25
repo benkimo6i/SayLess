@@ -6,6 +6,7 @@ SayLess is a tiny macOS menu-bar app for drawing on your screen. Point at the th
 
 - **Draw on anything, live.** Arrows, lines, rectangles, ellipses, pen, highlighter, text, numbered markers and an eraser, on top of whatever app is open, across all your displays.
 - **Label any mark.** Double-click an arrow or box (or press Return) to attach a short label.
+- **Copy your notes.** One click on the toolbar copies every label as a list: numbered markers become numbered steps, and other labels follow as bullets. You can paste the screenshot and its notes together into Claude, Slack or an issue.
 - **Everything stays editable.** Select, move, reshape, nudge, duplicate, undo and redo. Your marks stay put until you clear them, even across restarts.
 - **Pin reference images.** Float an image above your windows, then fade, scale, rotate, flip or click through it to trace over.
 - **Capture the macOS way.** No new screenshot tool: ⌃⇧⌘4 / ⇧⌘4 / ⇧⌘5 capture your marks along with everything else.
@@ -31,7 +32,17 @@ SayLess lives in your menu bar (the pencil icon) and shows a small floating tool
 1. Click **Draw** on the toolbar (or choose **Draw** from the menu bar icon).
 2. Pick a tool and mark up the screen. Press **?** for every shortcut.
 3. Take a screenshot as usual. **⌃⇧⌘4** copies an area straight to the clipboard, ready to paste.
-4. Click **Done** (or press **Esc**) to use your mouse normally again. Your marks stay on screen until you clear them or hide them from the menu.
+4. Paste the screenshot first, then click **Copy Notes** on the toolbar (the numbered-list button, or **⇧⌘C** while drawing). It copies your labels as a list, replacing the screenshot on the clipboard. Paste the list next to the screenshot:
+
+   ```
+   1. Click Settings
+   2. Toggle Dark Mode
+   - Button is too wide
+   - Use the brand font here
+   ```
+
+   Captions on numbered markers come first, under the number on their dot, so they match the screenshot. Every other label follows as a bullet, in the order you wrote it. A label that runs over several lines is copied as one line.
+5. Click **Done** (or press **Esc**) to use your mouse normally again. Your marks stay on screen until you clear them or hide them from the menu.
 
 ### Shortcuts
 
@@ -47,7 +58,7 @@ SayLess lives in your menu bar (the pencil icon) and shows a small floating tool
 | H | Highlighter |
 | T | Text |
 | N | Numbered marker |
-| E | Eraser: rubs out pen and highlighter strokes, removes other marks |
+| E | Eraser: rubs out part of any line, arrow, shape or stroke; removes text and markers whole |
 | 1 2 3 | Red · yellow · blue |
 | ⇧ drag | 45° lines, squares, circles, straight strokes |
 
@@ -64,6 +75,7 @@ SayLess lives in your menu bar (the pencil icon) and shows a small floating tool
 | ← → ↑ ↓ | Nudge (⇧ for 10pt) |
 | ⌘C / ⌘V | Copy / paste the selection |
 | ⌘D | Duplicate the selection |
+| ⇧⌘C | Copy every label: marker steps, then bullets |
 | ⌘Z / ⇧⌘Z | Undo / redo |
 | Esc | Cancel · deselect · finish drawing |
 | ? | Show or hide the shortcut sheet |

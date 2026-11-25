@@ -44,6 +44,7 @@ extension AppController: NSMenuDelegate {
         menu.addItem(withTitle: canvas.annotationsVisible ? "Hide Annotations" : "Show Annotations",
                      action: #selector(toggleAnnotationsMenu), keyEquivalent: "")
         menu.addItem(withTitle: "Clear Annotations", action: #selector(clearAnnotationsMenu), keyEquivalent: "")
+        menu.addItem(withTitle: "Copy Notes", action: #selector(copyNotesMenu), keyEquivalent: "")
         let tb = menu.addItem(withTitle: "Show Toolbar", action: #selector(toggleToolbarMenu), keyEquivalent: "")
         tb.state = toolbar.isVisible ? .on : .off
         menu.addItem(.separator())
@@ -103,6 +104,7 @@ extension AppController: NSMenuDelegate {
         CanvasManager.shared.setAnnotationsVisible(!CanvasManager.shared.annotationsVisible)
     }
     @objc func clearAnnotationsMenu() { CanvasManager.shared.clear() }
+    @objc func copyNotesMenu() { copyNotes() }
     @objc func toggleToolbarMenu() { setToolbarVisible(!toolbar.isVisible) }
     @objc func toggleClickThroughMenu() { setClickThrough(!clickThrough) }
     @objc func toggleLockMenu() { setLocked(!locked) }

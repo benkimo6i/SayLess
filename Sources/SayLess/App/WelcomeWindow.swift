@@ -35,6 +35,8 @@ final class WelcomeWindow: NSWindow {
                 "Click Draw on the toolbar at the top of your screen, then point things out with arrows, boxes, labels and numbers."),
             row("camera.viewfinder", "Capture it",
                 "Take a screenshot as usual (⇧⌘4 or ⇧⌘5) and your marks are in it. Press Done to use your mouse normally again."),
+            row("list.number", "Copy your notes",
+                "The list button on the toolbar copies your labels: marker captions as numbered steps, the rest as bullets. Paste them next to the screenshot."),
             row("photo.on.rectangle", "Pin reference images",
                 "Choose Add Reference Image… from the menu bar icon. It floats above your windows; fade it to trace over."),
             row("keyboard", "Learn the shortcuts",

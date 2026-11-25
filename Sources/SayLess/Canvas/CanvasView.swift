@@ -579,12 +579,12 @@ final class CanvasView: NSView, NSTextViewDelegate {
         }
     }
 
-    /// Pen and highlighter strokes are rubbed out where the eraser passes; any other mark is removed whole.
+    /// Lines, arrows, shapes and strokes are rubbed out where the eraser passes; text and markers are removed whole.
     /// Nothing is committed until mouse up, so the swipe is one undo step.
     private func eraseAt(_ p: CGPoint) {
         withoutAnimation {
             for a in manager.store.annotations where !erasing.contains(a.id) {
-                if a.kind.isFreehand {
+                if Geometry.erasesPartly(a.kind) {
                     var changed = false
                     let pieces = (cutStrokes[a.id] ?? [a]).flatMap { piece -> [Annotation] in
                         guard let left = Geometry.erasing(piece, at: p, radius: Self.eraserRadius) else { return [piece] }
@@ -676,6 +676,13 @@ final class CanvasView: NSView, NSTextViewDelegate {
            e.charactersIgnoringModifiers?.lowercased() == "z" {
             cancelInteraction()
             if mods.contains(.shift) { manager.redo() } else { manager.undo() }
+            return true
+        }
+        // ⇧⌘C copies every note as a numbered list.
+        if mods.subtracting([.numericPad, .function, .capsLock]) == [.command, .shift],
+           e.charactersIgnoringModifiers?.lowercased() == "c" {
+            cancelInteraction()
+            AppController.shared.copyNotes()
             return true
         }
         // ⌘C / ⌘V / ⌘D copy, paste and duplicate marks (when there's something to copy or paste).

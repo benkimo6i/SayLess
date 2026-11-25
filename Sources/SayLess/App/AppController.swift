@@ -69,6 +69,13 @@ final class AppController: NSObject, NSApplicationDelegate {
         if visible { toolbar.orderFrontRegardless() } else { toolbar.orderOut(nil) }
     }
 
+    /// From the toolbar, the menu or ⇧⌘C.
+    func copyNotes() {
+        let count = CanvasManager.shared.copyNotes()
+        if count == 0 { NSSound.beep() }
+        toolbar.showCopied(count: count)
+    }
+
     func notifyStateChanged() {
         NotificationCenter.default.post(name: .sayLessStateChanged, object: nil)
     }

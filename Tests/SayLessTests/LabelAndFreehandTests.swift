@@ -32,7 +32,8 @@ private func make(_ kind: AnnotationKind, _ s: CGPoint, _ e: CGPoint, label: Str
     let first = AnnotationStore(fileURL: url)
     list.forEach(first.add)
     first.saveNow()
-    #expect(AnnotationStore(fileURL: url).annotations == list)
+    #expect(AnnotationStore(fileURL: url).annotations == first.annotations)
+    #expect(first.annotations.compactMap(\.noteOrder) == [1, 2, 3])  // the labels got note numbers
 }
 
 // MARK: - Text layout

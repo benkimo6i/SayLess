@@ -42,9 +42,52 @@ private func straightPen(label: String? = nil) -> Annotation {
     #expect(try #require(Geometry.erasing(a, at: CGPoint(x: 6, y: 0), radius: 8)).isEmpty)
 }
 
-@Test func onlyFreehandStrokesArePartlyErased() {
-    let arrow = Annotation(kind: .arrow, start: .zero, end: CGPoint(x: 100, y: 0), color: .red, width: 4)
-    #expect(Geometry.erasing(arrow, at: CGPoint(x: 50, y: 0), radius: 8) == nil)
+private func shape(_ kind: AnnotationKind, _ end: CGPoint = CGPoint(x: 100, y: 0), label: String? = nil) -> Annotation {
+    Annotation(kind: kind, start: .zero, end: end, color: .red, width: 4, label: label)
+}
+
+@Test func erasingTheMiddleOfALineLeavesTwoLines() throws {
+    let pieces = try #require(Geometry.erasing(shape(.line, label: "x"), at: CGPoint(x: 50, y: 0), radius: 8))
+    #expect(pieces.map(\.kind) == [.line, .line])
+    #expect(pieces.allSatisfy { $0.points == nil })
+    #expect(pieces[0].start == .zero && pieces[0].end.x < 40)
+    #expect(pieces[1].start.x > 60 && pieces[1].end == CGPoint(x: 100, y: 0))
+    #expect(pieces[1].label == "x")
+}
+
+@Test func onlyThePieceReachingTheTipKeepsTheArrowhead() throws {
+    let middle = try #require(Geometry.erasing(shape(.arrow), at: CGPoint(x: 50, y: 0), radius: 8))
+    #expect(middle.map(\.kind) == [.line, .arrow])
+    let tip = try #require(Geometry.erasing(shape(.arrow), at: CGPoint(x: 100, y: 0), radius: 8))
+    #expect(tip.map(\.kind) == [.line])
+}
+
+@Test func cuttingARectangleOnceLeavesOneOpenOutline() throws {
+    let r = shape(.rectangle, CGPoint(x: 200, y: 100), label: "box")
+    let pieces = try #require(Geometry.erasing(r, at: CGPoint(x: 100, y: 0), radius: 8))  // bottom edge
+    #expect(pieces.count == 1)
+    #expect(pieces[0].kind == .pen && pieces[0].id == r.id && pieces[0].label == "box")
+    let pts = try #require(pieces[0].points)
+    #expect(pts.first!.x > 100 && pts.last!.x < 100)   // runs from right of the gap, round, to left of it
+    #expect(Geometry.distance(from: CGPoint(x: 200, y: 50), to: pieces[0]) < 1)    // right edge still there
+    #expect(Geometry.distance(from: CGPoint(x: 100, y: 0), to: pieces[0]) > 8)     // the gap
+    // Cutting at the loop's starting corner works the same.
+    #expect(try #require(Geometry.erasing(r, at: .zero, radius: 8)).count == 1)
+}
+
+@Test func cuttingAnEllipseTwiceLeavesTwoArcs() throws {
+    let e = shape(.ellipse, CGPoint(x: 200, y: 100))
+    let once = try #require(Geometry.erasing(e, at: CGPoint(x: 200, y: 50), radius: 8))   // right edge
+    let twice = once.flatMap { Geometry.erasing($0, at: CGPoint(x: 0, y: 50), radius: 8) ?? [$0] }  // left edge
+    #expect(twice.count == 2 && twice.allSatisfy { $0.kind == .pen })
+    #expect(Geometry.erasing(e, at: CGPoint(x: 100, y: 50), radius: 8) == nil)  // the middle is empty
+}
+
+@Test func textAndMarkersAreNotPartlyErased() {
+    var text = shape(.text, label: "hello")
+    text.end = text.start
+    #expect(Geometry.erasing(text, at: CGPoint(x: 5, y: 5), radius: 8) == nil)
+    #expect(Geometry.erasing(shape(.marker), at: .zero, radius: 8) == nil)
 }
 
 @Test func aSwipeIsOneUndoStep() {

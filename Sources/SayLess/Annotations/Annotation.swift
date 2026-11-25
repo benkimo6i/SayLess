@@ -51,6 +51,8 @@ struct Annotation: Codable, Equatable, Identifiable {
     var points: [CGPoint]? = nil
     /// Markers only.
     var number: Int? = nil
+    /// When this mark's text was first written, relative to the others: sets its note number (see `Notes`).
+    var noteOrder: Int? = nil
 }
 
 /// Tools available in draw mode.
@@ -95,7 +97,7 @@ enum Tool: String, CaseIterable {
         case .pen, .highlighter: return base + ". Hold ⇧ for a straight stroke"
         case .text: return base + ". Click, type, Return. Double-click any mark to label it"
         case .marker: return base + ". Click to drop the next number"
-        case .eraser: return base + ". Rubs out pen and highlighter; removes other marks whole"
+        case .eraser: return base + ". Rubs out lines, shapes and strokes; removes text and markers whole"
         default: return base
         }
     }

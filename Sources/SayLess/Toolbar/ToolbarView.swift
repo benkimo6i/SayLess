@@ -15,6 +15,8 @@ final class ToolbarView: NSVisualEffectView {
     private var redoButton: NSButton!
     private var eyeButton: NSButton!
     private var clearButton: NSButton!
+    private var copyNotesButton: NSButton!
+    private var copyNotesReset: DispatchWorkItem?
     private var clickThroughButton: NSButton!
     private var lockButton: NSButton!
     private var lastDrawing: Bool?
@@ -97,7 +99,8 @@ final class ToolbarView: NSVisualEffectView {
         redoButton = iconButton("arrow.uturn.forward", "Redo (⇧⌘Z)", #selector(redo))
         eyeButton = iconButton("eye", "Hide annotations", #selector(toggleVisible))
         clearButton = iconButton("trash", "Clear all annotations (undo with ⌘Z)", #selector(clear))
-        [undoButton, redoButton, eyeButton, clearButton].forEach { add($0) }
+        copyNotesButton = iconButton("list.number", "Copy notes: marker steps, then bullets (⇧⌘C)", #selector(copyNotes))
+        [undoButton, redoButton, eyeButton, clearButton, copyNotesButton].forEach { add($0) }
 
         addSeparator(drawOnly: false)
         let image = iconButton("photo.badge.plus", "Add a reference image (or drop one on the toolbar)", #selector(addImage))
@@ -206,6 +209,20 @@ final class ToolbarView: NSVisualEffectView {
     @objc private func undo() { manager.undo() }
     @objc private func redo() { manager.redo() }
     @objc private func clear() { manager.clear() }
+    @objc private func copyNotes() { AppController.shared.copyNotes() }
+
+    /// The copy button briefly turns into a checkmark.
+    func flashCopied() {
+        copyNotesReset?.cancel()
+        copyNotesButton.image = Self.symbol("checkmark", size: 15)
+        copyNotesButton.contentTintColor = .systemGreen
+        let work = DispatchWorkItem { [weak self] in
+            self?.copyNotesButton.image = Self.symbol("list.number", size: 15)
+            self?.copyNotesButton.contentTintColor = .labelColor
+        }
+        copyNotesReset = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
     @objc private func toggleVisible() { manager.setAnnotationsVisible(!manager.annotationsVisible) }
 
     private func openColorPanel() {

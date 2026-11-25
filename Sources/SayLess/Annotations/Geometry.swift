@@ -270,15 +270,41 @@ enum Geometry {
         return out
     }
 
-    /// A pen/highlighter stroke with the part within `radius` of `p` rubbed out: nil if untouched,
-    /// otherwise the pieces left over (empty when nothing is left). The first piece keeps the stroke's id,
-    /// and the last keeps its label, so the label stays at the stroke's end.
+    /// Marks the eraser rubs out partly (where it passes) instead of removing whole: everything drawn as a line.
+    static func erasesPartly(_ kind: AnnotationKind) -> Bool {
+        kind != .text && kind != .marker
+    }
+
+    /// The center line of a rectangle or ellipse as a closed loop of points (first point repeated at the end).
+    static func outlinePoints(_ a: Annotation) -> [CGPoint] {
+        let r = rect(a)
+        switch a.kind {
+        case .rectangle:
+            return [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
+                    CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.minY)]
+        case .ellipse:
+            let rx = r.width / 2, ry = r.height / 2
+            let n = max(32, Int((CGFloat.pi * (rx + ry) / 3).rounded(.up)))  // a point every ~3pt
+            return (0...n).map { i in
+                let t = CGFloat(i) / CGFloat(n) * 2 * .pi
+                return CGPoint(x: r.midX + rx * cos(t), y: r.midY + ry * sin(t))
+            }
+        default:
+            return a.points ?? [a.start, a.end]
+        }
+    }
+
+    /// A mark with the part within `radius` of `p` rubbed out: nil if untouched (or not partly erasable),
+    /// otherwise the pieces left over (empty when nothing is left). The first piece keeps the mark's id,
+    /// and the last keeps its label, so the label stays at the mark's end.
+    /// Lines stay lines and the piece still reaching an arrow's tip keeps the head; a cut rectangle or
+    /// ellipse becomes pen strokes along its outline, which look the same.
     static func erasing(_ a: Annotation, at p: CGPoint, radius: CGFloat) -> [Annotation]? {
-        guard a.kind.isFreehand else { return nil }
+        guard erasesPartly(a.kind) else { return nil }
         let reach = radius + a.width / 2
-        let raw = a.points ?? [a.start, a.end]
-        guard rectDistance(p, bounds(of: raw)) <= reach else { return nil }  // far away: skip densifying
-        let pts = densified(raw)
+        guard rectDistance(p, extent(a)) <= reach else { return nil }  // far away: skip densifying
+        let closed = a.kind == .rectangle || a.kind == .ellipse
+        let pts = densified(outlinePoints(a))
         let cut = pts.map { hypot($0.x - p.x, $0.y - p.y) <= reach }
         guard cut.contains(true) else { return nil }
 
@@ -286,14 +312,27 @@ enum Geometry {
         for (q, gone) in zip(pts, cut) {
             if gone { if !runs[runs.count - 1].isEmpty { runs.append([]) } } else { runs[runs.count - 1].append(q) }
         }
+        if runs.last?.isEmpty == true { runs.removeLast() }
+        // A loop cut once is one piece: the run after the cut continues into the run before it.
+        if closed, runs.count > 1, !cut.first!, !cut.last! {
+            runs[0] = runs.removeLast() + runs[0].dropFirst()  // the loop's first and last points are the same
+        }
         let kept = runs.filter { $0.count >= 3 }  // shorter crumbs (< ~4pt) would just be specks
         return kept.enumerated().map { i, run in
             var b = a
             if i > 0 { b.id = UUID() }
-            b.points = run
+            b.label = i == kept.count - 1 ? a.label : nil
             b.start = run.first!
             b.end = run.last!
-            b.label = i == kept.count - 1 ? a.label : nil
+            switch a.kind {
+            case .line, .arrow:
+                b.points = nil
+                // Only the piece that still ends at the tip keeps the arrowhead.
+                if a.kind == .arrow, run.last! != pts.last! { b.kind = .line }
+            default:
+                if closed { b.kind = .pen }
+                b.points = run
+            }
             return b
         }
     }

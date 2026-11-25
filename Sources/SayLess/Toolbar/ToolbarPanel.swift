@@ -4,6 +4,7 @@ import AppKit
 /// from the app you're working in. It remembers where you dragged it.
 final class ToolbarPanel: NSPanel {
     private let bar = ToolbarView()
+    private let toast = ToastPanel()
     private static let originKey = "toolbar.origin"
 
     init() {
@@ -63,6 +64,12 @@ final class ToolbarPanel: NSPanel {
     func resetPosition() {
         let visible = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         setFrameOrigin(NSPoint(x: visible.midX - frame.width / 2, y: visible.maxY - frame.height - 12))
+    }
+
+    /// "Copied 3 notes": the button turns into a checkmark and a toast shows under the toolbar.
+    func showCopied(count: Int) {
+        if count > 0 { bar.flashCopied() }
+        toast.show(count == 0 ? "No notes to copy" : count == 1 ? "Copied 1 note" : "Copied \(count) notes", below: frame)
     }
 
     @objc private func didMove() {
