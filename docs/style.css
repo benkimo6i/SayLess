@@ -1,0 +1,300 @@
+/* SayLess site. Colors come from the logo and the app's three mark colors. */
+:root {
+  color-scheme: light dark;
+
+  /* Raw values */
+  --red: #ff3b30;          /* logo + red marks (decorative) */
+  --red-strong: #d70015;   /* buttons: 4.5:1+ with white */
+  --yellow: #ffcc00;
+  --blue: #007aff;
+
+  --bg-light: #f4f4f6;
+  --bg-dark: #121214;
+  --bg-top-light: #fbfbfc;
+  --bg-top-dark: #1b1b1f;
+  --surface-light: #ffffff;
+  --surface-dark: #1e1e22;
+  --text-light: #17171a;
+  --text-dark: #f2f2f4;
+  --muted-light: #5d5d66;
+  --muted-dark: #a3a3ad;
+  --line-light: #e2e2e7;
+  --line-dark: #303036;
+  --link-light: #d70015;
+  --link-dark: #ff6961;
+
+  /* Fallback for browsers without light-dark() */
+  --bg: var(--bg-light);
+  --bg-top: var(--bg-top-light);
+  --surface: var(--surface-light);
+  --text: var(--text-light);
+  --muted: var(--muted-light);
+  --line: var(--line-light);
+  --link: var(--link-light);
+  @media (prefers-color-scheme: dark) {
+    --bg: var(--bg-dark);
+    --bg-top: var(--bg-top-dark);
+    --surface: var(--surface-dark);
+    --text: var(--text-dark);
+    --muted: var(--muted-dark);
+    --line: var(--line-dark);
+    --link: var(--link-dark);
+  }
+  @supports (color: light-dark(white, black)) {
+    --bg: light-dark(var(--bg-light), var(--bg-dark));
+    --bg-top: light-dark(var(--bg-top-light), var(--bg-top-dark));
+    --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --text: light-dark(var(--text-light), var(--text-dark));
+    --muted: light-dark(var(--muted-light), var(--muted-dark));
+    --line: light-dark(var(--line-light), var(--line-dark));
+    --link: light-dark(var(--link-light), var(--link-dark));
+  }
+
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  accent-color: var(--red-strong);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--text);
+  background: linear-gradient(var(--bg-top), var(--bg) 640px) var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--link); text-underline-offset: 0.18em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+
+img, video, svg { display: block; max-width: 100%; }
+
+.wrap { width: min(1120px, 100% - 32px); margin-inline: auto; }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+/* Header */
+.top {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; padding-block: 20px;
+}
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  color: var(--text); text-decoration: none;
+  font-family: var(--font-display); font-weight: 700; font-size: 20px;
+}
+.brand img { width: auto; height: 36px; }
+.top nav a { color: var(--muted); text-decoration: none; font-size: 15px; font-weight: 500; }
+.top nav a:hover { color: var(--text); }
+
+/* Hero */
+main { display: grid; place-items: center; }
+.hero-copy {
+  position: relative;
+  max-width: 780px;
+  padding-block: 64px 72px;
+  text-align: center;
+}
+
+h1, h2 { font-family: var(--font-display); letter-spacing: -0.02em; line-height: 1.1; }
+.hero-copy h1 {
+  font-size: clamp(44px, 9vw, 88px);
+  font-weight: 800;
+  margin: 0 0 24px;
+}
+.w { position: relative; display: inline-block; }
+.w .t { display: inline-block; }
+.scribble {
+  position: absolute; left: -4%; width: 108%; bottom: -0.08em; height: 0.26em;
+  overflow: visible; pointer-events: none;
+}
+.scribble path {
+  fill: none; stroke: var(--red); stroke-width: 4.5; stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+}
+
+.lede {
+  font-size: clamp(18px, 2.4vw, 21px);
+  color: var(--muted);
+  margin: 0 auto 30px;
+  max-width: 660px;
+}
+.lede b { color: var(--text); font-weight: 600; }
+.ins { display: inline-block; clip-path: inset(0); }
+
+.ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 13px 22px; border-radius: 12px;
+  font: 600 17px/1.2 var(--font); text-decoration: none;
+  color: var(--text); background: var(--surface);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s;
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { color: #fff; background: var(--red-strong); border-color: transparent; }
+.btn.primary:hover { background: #b8000f; }
+
+.fine { font-size: 14px; color: var(--muted); margin: 18px 0 6px; }
+.cli { font-size: 13px; color: var(--muted); margin: 0; }
+.cli code {
+  font: 12.5px var(--mono);
+  padding: 2px 7px; border-radius: 6px;
+  background: var(--surface); border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+/* Intro: the hero starts broken, then hero.js marks and fixes each problem.
+   Only applied when JS opted in (see <head>), so no-JS and reduced-motion
+   visitors always get the finished hero. */
+.intro .hero-copy h1 { visibility: hidden; }
+.intro.intro-ready .hero-copy h1 { visibility: visible; }
+.intro .ins { max-width: 0; opacity: 0; }
+.intro .btn.primary {
+  max-width: 9.2em; overflow: hidden; white-space: nowrap;
+  justify-content: flex-start;
+  translate: 14px 8px; rotate: -3deg;
+}
+.intro .fine-text { opacity: .14; }
+.intro .scribble path { stroke-dashoffset: 1; }
+
+.marks { position: absolute; inset: 0; pointer-events: none; }
+.marks svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.marks path {
+  fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+}
+.marks path.red { stroke: var(--red); }
+.marks path.blue { stroke: var(--blue); }
+.marks path.hl { stroke: var(--yellow); stroke-opacity: .5; stroke-linecap: butt; }
+@media (prefers-color-scheme: dark) { .marks path.hl { stroke-opacity: .75; } }
+.tag {
+  position: absolute;
+  font: 600 14px/1 var(--font);
+  padding: 7px 9px; border-radius: 7px;
+  white-space: nowrap; color: #fff;
+  box-shadow: 0 4px 14px rgb(0 0 0 / .2);
+  opacity: 0;
+}
+.tag.red { background: var(--red); }
+.tag.blue { background: var(--blue); }
+.tag.yellow { background: var(--yellow); color: #1d1d1f; }
+
+/* Footer */
+footer { padding-block: 24px 32px; border-top: 1px solid var(--line); }
+footer p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 14px; }
+footer img { width: auto; height: 20px; }
+
+/* Dialogs */
+dialog {
+  width: min(1040px, 100% - 32px);
+  max-height: calc(100svh - 32px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 30px 80px -20px rgb(0 0 0 / .45);
+  opacity: 0;
+  transition: opacity .2s ease-out, display .2s allow-discrete, overlay .2s allow-discrete;
+  @media (prefers-reduced-motion: no-preference) {
+    translate: 0 12px;
+    transition: opacity .2s ease-out, translate .25s ease-out, display .2s allow-discrete, overlay .2s allow-discrete;
+  }
+}
+dialog[open] { opacity: 1; translate: 0 0; }
+@starting-style {
+  dialog[open] { opacity: 0; translate: 0 12px; }
+}
+#features { width: min(880px, 100% - 32px); }
+/* Keep the whole demo slide (video, caption, dots) on screen: size the dialog by height too. */
+#demos { width: min(1040px, 100% - 32px, (100svh - 392px) * 1.506 + 58px); }
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop {
+  background: rgb(10 10 12 / .55);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.dlg-head { display: flex; align-items: center; gap: 8px; padding: 20px 20px 12px 28px; }
+.dlg-head h1 { flex: 1; margin: 0; font-size: 28px; }
+.dlg-body { padding: 4px 28px 28px; }
+
+.icon-btn {
+  display: grid; place-items: center;
+  width: 40px; height: 40px; border-radius: 50%;
+  color: var(--text); background: var(--surface);
+  border: 1px solid var(--line); cursor: pointer;
+  touch-action: manipulation;
+}
+.icon-btn:hover { border-color: var(--muted); }
+
+.feature-grid {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.feature-grid li {
+  padding: 18px 20px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 16px;
+  color: var(--muted); font-size: 16px;
+}
+.feature-grid strong { color: var(--text); display: block; font-size: 17px; margin-bottom: 2px; }
+
+/* Carousel */
+.track {
+  position: relative;
+  display: flex; gap: 24px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: manipulation;
+  border-radius: 14px;
+  @media (prefers-reduced-motion: no-preference) { scroll-behavior: smooth; }
+}
+.slide { flex: 0 0 100%; scroll-snap-align: center; }
+.slide video {
+  width: 100%; height: auto; border-radius: 14px;
+  border: 1px solid var(--line); background: #1b1b20;
+}
+.slide h2 { font-size: 22px; margin: 18px 0 4px; }
+.slide p { margin: 0; color: var(--muted); max-width: 720px; }
+
+.paddles { display: flex; justify-content: center; gap: 12px; margin-top: 22px; }
+.markers { display: flex; justify-content: center; gap: 4px; margin-top: 12px; }
+.markers button {
+  width: 28px; height: 28px; padding: 0;
+  display: grid; place-items: center;
+  background: none; border: 0; cursor: pointer;
+  touch-action: manipulation;
+}
+.markers button::before {
+  content: ""; width: 10px; height: 10px; border-radius: 5px;
+  background: var(--muted); opacity: .55;
+  transition: width .2s, opacity .2s, background-color .2s;
+}
+.markers button[aria-current="true"]::before { width: 24px; opacity: 1; background: var(--red-strong); }
+
+@media (max-width: 520px) {
+  .btn { flex: 1 1 100%; }
+  .dlg-head { padding: 16px 14px 10px 18px; }
+  .dlg-head h1 { font-size: 24px; }
+  .dlg-body { padding: 4px 18px 20px; }
+}

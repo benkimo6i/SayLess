@@ -4,6 +4,8 @@
 
 SayLess is a tiny macOS menu-bar app for drawing on your screen. Point at the thing with an arrow, box it, number the steps, add a label, then take a screenshot the way you already do. Paste it into Slack, a bug report, or a chat with Claude, and skip the paragraph of explanation.
 
+![Marking up a broken web page with SayLess: circles, an arrow, a box and a highlight, each with a short label](docs/demo-webpage.gif)
+
 - **Draw on anything, live.** Arrows, lines, rectangles, ellipses, pen, highlighter, text, numbered markers and an eraser, on top of whatever app is open, across all your displays.
 - **Label any mark.** Double-click an arrow or box (or press Return) to attach a short label.
 - **Copy your notes.** One click on the toolbar copies every label as a list: numbered markers become numbered steps, and other labels follow as bullets. You can paste the screenshot and its notes together into Claude, Slack or an issue.
@@ -12,11 +14,21 @@ SayLess is a tiny macOS menu-bar app for drawing on your screen. Point at the th
 - **Capture the macOS way.** No new screenshot tool: ⌃⇧⌘4 / ⇧⌘4 / ⇧⌘5 capture your marks along with everything else.
 - **No permissions, no account, no network.** See [Privacy](#privacy).
 
+## See it in action
+
+**On top of any app.** Circle a problem in Blender, clear it, turn the model, and mark the next one. SayLess draws over the window, so it works in 3D tools, design apps and anything else on screen.
+
+![Labeling a hole in a 3D mug in Blender, then rotating the mug and labeling the detached handle](docs/demo-blender.gif)
+
+**Screenshot plus notes, straight into Claude.** Take a screenshot with ⌃⇧⌘4, paste it into Claude Code, then click **Copy Notes** and paste your labels as a list underneath.
+
+![Pasting a marked-up screenshot and the copied notes into a Claude Code prompt](docs/demo-claude-code.gif)
+
 ## Install
 
 Requires a Mac with Apple silicon and macOS 14 (Sonoma) or later.
 
-1. Download `SayLess.zip` from the [latest release](https://github.com/benkimo6i/SayLess/releases/latest) and unzip it.
+1. Download `SayLess.zip` from the [releases page](https://github.com/benkimo6i/SayLess/releases) and unzip it.
 2. Drag **SayLess.app** into your **Applications** folder.
 3. Open it. SayLess isn't notarized by Apple yet, so macOS will block it the first time:
    - Click **Done** on the warning.

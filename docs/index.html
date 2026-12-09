@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>SayLess · Draw on your Mac's screen</title>
+  <meta name="description" content="SayLess is a tiny macOS menu-bar app for drawing on your screen. Circle it, point at it, label it, screenshot it, and skip the paragraph of explanation.">
+  <meta property="og:title" content="SayLess · Say less, do more">
+  <meta property="og:description" content="A tiny macOS menu-bar app for drawing arrows, boxes and labels on your screen.">
+  <meta property="og:image" content="media/webpage.jpg">
+  <meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/png" href="media/favicon-64.png">
+  <link rel="apple-touch-icon" href="media/icon-256.png">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // The hero loads "broken" and fixes itself (hero.js). Opt in before first
+    // paint so there's no flash; bail out if hero.js never starts.
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const root = document.documentElement;
+      root.classList.add('intro');
+      setTimeout(() => { if (!root.classList.contains('intro-run')) root.classList.remove('intro'); }, 3000);
+    }
+  </script>
+  <script src="hero.js" defer></script>
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <header class="top wrap">
+    <a class="brand" href="./">
+      <img src="media/mark.png" width="16" height="36" alt="">
+      <span class="visually-hidden">SayLess</span>
+    </a>
+    <nav aria-label="Site">
+      <a href="https://github.com/benkimo6i/SayLess">GitHub</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <section class="hero-copy" aria-labelledby="hero-title">
+      <h1 id="hero-title">Say <span class="w" id="w1"><span class="t">less</span><svg class="scribble" viewBox="0 0 120 20" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 13 C 30 6, 70 5, 117 10 M 12 17 C 45 12, 80 12, 108 15"/></svg></span>, do <span class="w" id="w2"><span class="t">more</span></span>.</h1>
+
+      <p class="lede">SayLess is a tiny macOS menu-bar <span class="typo">ap<span class="ins">p</span></span> for drawing on your screen. Circle it, point at it, label it, then screenshot it and paste it into Slack, an issue or Claude. To install, unzip, drag it to Applications and open it. macOS blocks the first launch because SayLess isn't notarized yet: click <b>Done</b>, then <b>System&nbsp;Settings → Privacy&nbsp;&amp;&nbsp;Security → Open&nbsp;Anyway</b>.</p>
+
+      <div class="ctas">
+        <a class="btn primary" href="https://github.com/benkimo6i/SayLess/releases/download/v0.1.0-alpha/SayLess.zip">
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 3v10m-4.5-4.5L10 13l4.5-4.5M4 16.5h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Download for Mac
+        </a>
+        <button class="btn" type="button" command="show-modal" commandfor="demos">
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M6 4.5v11l9-5.5z" fill="currentColor"/></svg>
+          Watch demos
+        </button>
+        <button class="btn" type="button" command="show-modal" commandfor="features">Features</button>
+      </div>
+
+      <p class="fine"><span class="fine-text">Free and open source · macOS 14+ on Apple silicon</span></p>
+      <p class="cli">Or skip the warning from Terminal: <code>xattr -dr com.apple.quarantine /Applications/SayLess.app</code></p>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <p><img src="media/mark.png" width="9" height="20" alt=""> SayLess · <a href="https://github.com/benkimo6i/SayLess/blob/main/LICENSE">MIT license</a> · <a href="https://github.com/benkimo6i/SayLess#readme">README</a> · <a href="https://github.com/benkimo6i/SayLess#privacy">Privacy</a></p>
+  </footer>
+
+  <!-- Features -->
+  <dialog id="features" closedby="any" aria-labelledby="features-title">
+    <div class="dlg-head">
+      <h1 id="features-title">Features</h1>
+      <button class="icon-btn" type="button" command="close" commandfor="features" aria-label="Close" autofocus>
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="dlg-body">
+      <ul class="feature-grid">
+        <li><strong>Draw on anything, live.</strong> Arrows, boxes, circles, pen, highlighter, text and numbered steps, over any app, on every display.</li>
+        <li><strong>Label any mark.</strong> Double-click an arrow or box to pin a short note to it.</li>
+        <li><strong>Copy Notes.</strong> One click copies every label as a list, ready to paste next to your screenshot.</li>
+        <li><strong>Everything stays editable.</strong> Move, reshape, duplicate, undo. Marks stay put until you clear them.</li>
+        <li><strong>Capture the macOS way.</strong> No new screenshot tool. ⌃⇧⌘4 grabs your marks with everything else.</li>
+        <li><strong>No permissions, no account, no network.</strong> Nothing leaves your Mac.</li>
+      </ul>
+    </div>
+  </dialog>
+
+  <!-- Demos -->
+  <dialog id="demos" closedby="any" aria-labelledby="demos-title">
+    <div class="dlg-head">
+      <h1 id="demos-title">Demos</h1>
+      <button class="icon-btn close" type="button" command="close" commandfor="demos" aria-label="Close" autofocus>
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="dlg-body">
+      <section class="carousel" aria-roledescription="carousel" aria-label="SayLess demos">
+        <div class="track" tabindex="0" role="group" aria-label="Demos">
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 3" data-marker-name="Demo 1: Mark up a web page">
+            <video src="media/webpage.mp4" poster="media/webpage.jpg" width="1312" height="871" loop muted playsinline controls preload="none" aria-label="Marking up a broken web page with circles, an arrow, a box and a highlight, each labeled"></video>
+            <h2>Mark up a web page</h2>
+            <p>Circle the logo overlap, point at the clipped button, box the missing image and highlight the fine print, each with a short label.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 3" data-marker-name="Demo 2: On top of any app">
+            <video src="media/blender.mp4" poster="media/blender.jpg" width="1312" height="871" loop muted playsinline controls preload="none" aria-label="Labeling a hole in a 3D mug in Blender, then rotating it and labeling the detached handle"></video>
+            <h2>On top of any app</h2>
+            <p>Label a hole in a 3D model in Blender, clear it, turn the model and mark the next problem. SayLess draws over whatever is on screen.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 3" data-marker-name="Demo 3: Screenshot plus notes, into Claude">
+            <video src="media/claude-code.mp4" poster="media/claude-code.jpg" width="1312" height="871" loop muted playsinline controls preload="none" aria-label="Pasting a marked-up screenshot and the copied notes into a Claude Code prompt"></video>
+            <h2>Screenshot plus notes, into Claude</h2>
+            <p>Take a screenshot with ⌃⇧⌘4 and paste it into Claude Code. Then click <b>Copy Notes</b> and paste your labels underneath as a list.</p>
+          </div>
+        </div>
+        <div class="paddles">
+          <button class="icon-btn" type="button" data-direction="previous" aria-label="Previous demo">
+            <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="icon-btn" type="button" data-direction="next" aria-label="Next demo">
+            <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <p class="visually-hidden" role="status" aria-live="polite"></p>
+        <nav class="markers" aria-label="Choose a demo"></nav>
+      </section>
+    </div>
+  </dialog>
+</body>
+</html>
